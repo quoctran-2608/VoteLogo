@@ -1,0 +1,6 @@
+{
+  "name": "Bình chọn thiết kế — Design Review & Voting",
+  "description": "Nền tảng xem, bình chọn và góp ý thiết kế logo tối giản cho các dự án Băng hà đến Giác ngộ và Đạo Phật này lạ lắm.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

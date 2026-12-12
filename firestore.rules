@@ -1,0 +1,1630 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 64 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string && url.size() >= 10 && url.size() <= 1000 && url.matches('^https://.+$');
+    }
+
+    // Strict pre-authorized Admin check:
+    // Requires Google Sign-In, verified email, and an active record in /admins/{uid}.
+    // Never auto-grants admin to first user or any member display name (including P.Tạng).
+    function isGoogleVerified() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isGoogleVerified()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isAllowedPresetMemberId(memberId) {
+      return memberId in [
+        'mem_su_phu',
+        'mem_su_tin',
+        'mem_su_nhan',
+        'mem_co_thao',
+        'mem_khai_tue',
+        'mem_my',
+        'mem_khanh',
+        'mem_thinh',
+        'mem_p_tang'
+      ];
+    }
+
+    function isAllowedPresetProjectId(projectId) {
+      return projectId in [
+        'bang-ha-den-giac-ngo',
+        'dao-phat-nay-la-lam'
+      ];
+    }
+
+    // Master Gate helper for subcollections under /projects/{projectId}
+    function isParentProjectPublished(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.isPublished == true;
+    }
+
+    // Master Gate helper for options & participation under /projects/{projectId}/rounds/{roundId}
+    function isParentRoundPublic(projectId, roundId) {
+      return isParentProjectPublished(projectId)
+        && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+        && get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status in ['open', 'closed'];
+    }
+
+    // Backward-compatible safe accessors
+    function safeOpenRoundId(data) {
+      return ('openRoundId' in data && data.openRoundId is string) ? data.openRoundId : '';
+    }
+
+    function safeHasResponses(data) {
+      return ('hasResponses' in data && data.hasResponses is bool) ? data.hasResponses : false;
+    }
+
+    function safeFirstBallotMemberId(data) {
+      return ('firstBallotMemberId' in data && data.firstBallotMemberId is string) ? data.firstBallotMemberId : '';
+    }
+
+    function safeActiveOptionIds(data) {
+      return ('activeOptionIds' in data && data.activeOptionIds is list) ? data.activeOptionIds : [];
+    }
+
+    function safePublishMode(data) {
+      return ('publishMode' in data && data.publishMode is string && data.publishMode in ['private', 'summary', 'detailed']) ? data.publishMode : 'private';
+    }
+
+    function isValidActiveOptionIdsList(ids) {
+      return ids is list
+        && ids.size() <= 50
+        && ids.toSet().size() == ids.size();
+    }
+
+    function isValidApprovalMap(approval) {
+      return approval == null
+        || (
+          approval is map
+          && approval.keys().hasAll([
+            'status',
+            'approvedOptionId',
+            'approvedOptionCode',
+            'approvedOptionName',
+            'version',
+            'approverName',
+            'decisionDate',
+            'reason',
+            'updatedByUid',
+            'updatedAtMs'
+          ])
+          && approval.keys().hasOnly([
+            'status',
+            'approvedOptionId',
+            'approvedOptionCode',
+            'approvedOptionName',
+            'version',
+            'approverName',
+            'decisionDate',
+            'reason',
+            'updatedByUid',
+            'updatedAtMs'
+          ])
+          && approval.status is string
+          && approval.status in ['undecided', 'approved', 'revision_requested']
+          && approval.approvedOptionId is string
+          && approval.approvedOptionId.size() <= 64
+          && (approval.approvedOptionId == '' || isValidId(approval.approvedOptionId))
+          && approval.approvedOptionCode is string
+          && approval.approvedOptionCode.size() <= 8
+          && approval.approvedOptionName is string
+          && approval.approvedOptionName.size() <= 120
+          && approval.version is string
+          && approval.version.size() <= 80
+          && approval.approverName is string
+          && approval.approverName.size() <= 100
+          && approval.decisionDate is string
+          && approval.decisionDate.size() <= 32
+          && approval.reason is string
+          && approval.reason.size() <= 2000
+          && approval.updatedByUid is string
+          && approval.updatedByUid.size() >= 1
+          && approval.updatedByUid.size() <= 128
+          && approval.updatedAtMs is number
+          && approval.updatedAtMs >= 0
+          && (
+            approval.status != 'approved'
+            || (approval.approvedOptionId != '' && approval.approverName.size() >= 1)
+          )
+        );
+    }
+
+    // Pillar 5 helper: validates a single OptionImageAsset metadata map
+    // Blocks Base64 data URIs, enforces <= 5 MB and PNG/JPG/WebP formats at database layer
+    function isValidOptionImageMap(img) {
+      return img is map
+        && img.keys().hasAll([
+          'id',
+          'secureUrl',
+          'publicId',
+          'version',
+          'width',
+          'height',
+          'bytes',
+          'format',
+          'caption',
+          'isCover',
+          'sortOrder'
+        ])
+        && img.keys().hasOnly([
+          'id',
+          'secureUrl',
+          'publicId',
+          'version',
+          'width',
+          'height',
+          'bytes',
+          'format',
+          'caption',
+          'isCover',
+          'sortOrder',
+          'createdAtMs'
+        ])
+        && img.id is string
+        && img.id.size() >= 2
+        && img.id.size() <= 80
+        && isValidHttpsUrl(img.secureUrl)
+        && img.publicId is string
+        && img.publicId.size() >= 1
+        && img.publicId.size() <= 255
+        && img.version is number
+        && img.version >= 0
+        && img.width is number
+        && img.width >= 0
+        && img.width <= 20000
+        && img.height is number
+        && img.height >= 0
+        && img.height <= 20000
+        && img.bytes is number
+        && img.bytes >= 0
+        && img.bytes <= 5242880
+        && img.format is string
+        && img.format in ['png', 'jpg', 'jpeg', 'webp']
+        && img.caption is string
+        && img.caption.size() <= 240
+        && img.isCover is bool
+        && img.sortOrder is number
+        && img.sortOrder >= 0
+        && img.sortOrder <= 100
+        && (!('createdAtMs' in img) || img.createdAtMs is number);
+    }
+
+    // Validates every element of bounded OptionImageAsset list (max 20 items)
+    function areAllOptionImagesValid(imgs) {
+      return imgs is list
+        && imgs.size() <= 20
+        && (imgs.size() <= 0 || isValidOptionImageMap(imgs[0]))
+        && (imgs.size() <= 1 || isValidOptionImageMap(imgs[1]))
+        && (imgs.size() <= 2 || isValidOptionImageMap(imgs[2]))
+        && (imgs.size() <= 3 || isValidOptionImageMap(imgs[3]))
+        && (imgs.size() <= 4 || isValidOptionImageMap(imgs[4]))
+        && (imgs.size() <= 5 || isValidOptionImageMap(imgs[5]))
+        && (imgs.size() <= 6 || isValidOptionImageMap(imgs[6]))
+        && (imgs.size() <= 7 || isValidOptionImageMap(imgs[7]))
+        && (imgs.size() <= 8 || isValidOptionImageMap(imgs[8]))
+        && (imgs.size() <= 9 || isValidOptionImageMap(imgs[9]))
+        && (imgs.size() <= 10 || isValidOptionImageMap(imgs[10]))
+        && (imgs.size() <= 11 || isValidOptionImageMap(imgs[11]))
+        && (imgs.size() <= 12 || isValidOptionImageMap(imgs[12]))
+        && (imgs.size() <= 13 || isValidOptionImageMap(imgs[13]))
+        && (imgs.size() <= 14 || isValidOptionImageMap(imgs[14]))
+        && (imgs.size() <= 15 || isValidOptionImageMap(imgs[15]))
+        && (imgs.size() <= 16 || isValidOptionImageMap(imgs[16]))
+        && (imgs.size() <= 17 || isValidOptionImageMap(imgs[17]))
+        && (imgs.size() <= 18 || isValidOptionImageMap(imgs[18]))
+        && (imgs.size() <= 19 || isValidOptionImageMap(imgs[19]));
+    }
+
+    // Validates a single logoComments map entry at index idx (max 20 entries, each 1..1000 chars)
+    function isValidLogoCommentAt(comments, keys, idx) {
+      return keys.size() <= idx
+        || (
+          keys[idx] is string
+          && isValidId(keys[idx])
+          && comments[keys[idx]] is string
+          && comments[keys[idx]].size() >= 1
+          && comments[keys[idx]].size() <= 1000
+        );
+    }
+
+    function areAllLogoCommentsValid(comments) {
+      let keys = comments.keys();
+      return comments is map
+        && comments.size() <= 20
+        && isValidLogoCommentAt(comments, keys, 0)
+        && isValidLogoCommentAt(comments, keys, 1)
+        && isValidLogoCommentAt(comments, keys, 2)
+        && isValidLogoCommentAt(comments, keys, 3)
+        && isValidLogoCommentAt(comments, keys, 4)
+        && isValidLogoCommentAt(comments, keys, 5)
+        && isValidLogoCommentAt(comments, keys, 6)
+        && isValidLogoCommentAt(comments, keys, 7)
+        && isValidLogoCommentAt(comments, keys, 8)
+        && isValidLogoCommentAt(comments, keys, 9)
+        && isValidLogoCommentAt(comments, keys, 10)
+        && isValidLogoCommentAt(comments, keys, 11)
+        && isValidLogoCommentAt(comments, keys, 12)
+        && isValidLogoCommentAt(comments, keys, 13)
+        && isValidLogoCommentAt(comments, keys, 14)
+        && isValidLogoCommentAt(comments, keys, 15)
+        && isValidLogoCommentAt(comments, keys, 16)
+        && isValidLogoCommentAt(comments, keys, 17)
+        && isValidLogoCommentAt(comments, keys, 18)
+        && isValidLogoCommentAt(comments, keys, 19);
+    }
+
+    // --- Validation Blueprints (Synced verbatim with firebase-blueprint.json) ---
+    function isValidMember(data, memberId) {
+      return data.keys().hasAll([
+          'memberId',
+          'displayName',
+          'normalizedName',
+          'isPreset',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'memberId',
+          'displayName',
+          'normalizedName',
+          'isPreset',
+          'sortOrder',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.memberId is string
+        && data.memberId == memberId
+        && data.memberId.size() >= 2
+        && data.memberId.size() <= 64
+        && data.memberId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.normalizedName is string
+        && data.normalizedName.size() >= 1
+        && data.normalizedName.size() <= 60
+        && data.isPreset is bool
+        && (
+          !('sortOrder' in data)
+          || (
+            data.sortOrder is number
+            && data.sortOrder >= 0
+            && data.sortOrder <= 10000
+          )
+        )
+        && data.active is bool
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'projectId',
+          'slug',
+          'name',
+          'subtitle',
+          'description',
+          'roundLabel',
+          'status',
+          'isPublished',
+          'sortOrder',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId',
+          'slug',
+          'name',
+          'subtitle',
+          'description',
+          'roundLabel',
+          'status',
+          'isPublished',
+          'sortOrder',
+          'active',
+          'coverImageUrl',
+          'logoCount',
+          'openRoundId',
+          'openRoundName',
+          'openRoundMethod',
+          'roundCount',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && isValidSlug(data.slug)
+        && data.slug == projectId
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.subtitle is string
+        && data.subtitle.size() <= 180
+        && data.description is string
+        && data.description.size() <= 1000
+        && data.roundLabel is string
+        && data.roundLabel.size() >= 1
+        && data.roundLabel.size() <= 60
+        && data.status in ['open', 'draft', 'closed', 'archived']
+        && data.active is bool
+        && (data.status != 'archived' || data.active == false)
+        && data.isPublished is bool
+        && data.isPublished == (data.active == true && data.status != 'draft' && data.status != 'archived')
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.sortOrder <= 1000
+        && (
+          !('coverImageUrl' in data)
+          || (
+            data.coverImageUrl is string
+            && data.coverImageUrl.size() <= 1000
+            && (data.coverImageUrl == '' || isValidHttpsUrl(data.coverImageUrl))
+          )
+        )
+        && (
+          !('logoCount' in data)
+          || (
+            data.logoCount is number
+            && data.logoCount >= 0
+            && data.logoCount <= 500
+          )
+        )
+        && (
+          !('openRoundId' in data)
+          || (
+            data.openRoundId is string
+            && data.openRoundId.size() <= 64
+            && (data.openRoundId == '' || data.openRoundId.matches('^[a-zA-Z0-9_\\-]+$'))
+          )
+        )
+        && (
+          data.status != 'archived'
+          || !('openRoundId' in data)
+          || data.openRoundId == ''
+        )
+        && (
+          !('openRoundName' in data)
+          || (
+            data.openRoundName is string
+            && data.openRoundName.size() <= 120
+          )
+        )
+        && (
+          !('openRoundMethod' in data)
+          || (
+            data.openRoundMethod is string
+            && data.openRoundMethod in ['', 'single_choice', 'multiple_choice', 'top_3_ranking', 'multiple_with_favorite']
+          )
+        )
+        && (
+          !('roundCount' in data)
+          || (
+            data.roundCount is number
+            && data.roundCount >= 0
+            && data.roundCount <= 500
+          )
+        )
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVotingRound(data, projectId, roundId) {
+      return data.keys().hasAll([
+          'roundId',
+          'projectId',
+          'roundNumber',
+          'name',
+          'instructions',
+          'votingMethod',
+          'status',
+          'deadlineAt',
+          'validOptionCount',
+          'clonedFromRoundId',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roundId',
+          'projectId',
+          'roundNumber',
+          'name',
+          'instructions',
+          'votingMethod',
+          'maxSelections',
+          'status',
+          'deadlineAt',
+          'validOptionCount',
+          'activeOptionIds',
+          'hasResponses',
+          'firstBallotMemberId',
+          'clonedFromRoundId',
+          'openedAt',
+          'closedAt',
+          'publishMode',
+          'publishedAt',
+          'approval',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roundId is string
+        && data.roundId == roundId
+        && data.roundId.size() >= 2
+        && data.roundId.size() <= 64
+        && data.roundId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && data.roundNumber is number
+        && data.roundNumber >= 1
+        && data.roundNumber <= 1000
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.instructions is string
+        && data.instructions.size() <= 2000
+        && data.votingMethod in [
+          'single_choice',
+          'multiple_choice',
+          'top_3_ranking',
+          'multiple_with_favorite'
+        ]
+        && data.status in ['draft', 'open', 'closed', 'cancelled']
+        && (data.deadlineAt == null || data.deadlineAt is timestamp)
+        && data.validOptionCount is number
+        && data.validOptionCount >= 0
+        && data.validOptionCount <= 500
+        && (data.status != 'open' || data.validOptionCount >= 1)
+        && (!('activeOptionIds' in data) || isValidActiveOptionIdsList(data.activeOptionIds))
+        && (!('hasResponses' in data) || data.hasResponses is bool)
+        && (
+          !('firstBallotMemberId' in data)
+          || (
+            data.firstBallotMemberId is string
+            && data.firstBallotMemberId.size() <= 64
+            && (data.firstBallotMemberId == '' || data.firstBallotMemberId.matches('^[a-zA-Z0-9_\\-]+$'))
+          )
+        )
+        && data.clonedFromRoundId is string
+        && data.clonedFromRoundId.size() <= 64
+        && (data.clonedFromRoundId == '' || data.clonedFromRoundId.matches('^[a-zA-Z0-9_\\-]+$'))
+        && (!('maxSelections' in data) || data.maxSelections == null || (data.maxSelections is number && data.maxSelections >= 1 && data.maxSelections <= 50))
+        && (!('openedAt' in data) || data.openedAt == null || data.openedAt is timestamp)
+        && (!('closedAt' in data) || data.closedAt == null || data.closedAt is timestamp)
+        && (!('publishMode' in data) || (data.publishMode is string && data.publishMode in ['private', 'summary', 'detailed']))
+        && (safePublishMode(data) == 'private' || data.status == 'closed')
+        && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp)
+        && (!('approval' in data) || isValidApprovalMap(data.approval))
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogoOption(data, projectId, roundId, optionId) {
+      return data.keys().hasAll([
+          'optionId',
+          'projectId',
+          'roundId',
+          'code',
+          'conceptName',
+          'description',
+          'coverImageUrl',
+          'coverPublicId',
+          'images',
+          'imageCount',
+          'sortOrder',
+          'active',
+          'clonedFromOptionId',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'optionId',
+          'projectId',
+          'roundId',
+          'code',
+          'conceptName',
+          'description',
+          'coverImageUrl',
+          'coverPublicId',
+          'images',
+          'imageCount',
+          'sortOrder',
+          'active',
+          'clonedFromOptionId',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.optionId is string
+        && data.optionId == optionId
+        && data.optionId.size() >= 2
+        && data.optionId.size() <= 64
+        && data.optionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && isValidId(data.roundId)
+        && data.roundId == roundId
+        && data.code is string
+        && data.code.size() >= 1
+        && data.code.size() <= 8
+        && data.code.matches('^[A-Z]+$')
+        && data.conceptName is string
+        && data.conceptName.size() <= 120
+        && data.description is string
+        && data.description.size() <= 2000
+        && data.coverImageUrl is string
+        && data.coverImageUrl.size() <= 1000
+        && (data.coverImageUrl == '' || isValidHttpsUrl(data.coverImageUrl))
+        && data.coverPublicId is string
+        && data.coverPublicId.size() <= 255
+        && areAllOptionImagesValid(data.images)
+        && data.imageCount is number
+        && data.imageCount == data.images.size()
+        && (data.images.size() == 0 || isValidHttpsUrl(data.coverImageUrl))
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.sortOrder <= 500
+        && data.active is bool
+        && data.clonedFromOptionId is string
+        && data.clonedFromOptionId.size() <= 64
+        && (data.clonedFromOptionId == '' || data.clonedFromOptionId.matches('^[a-zA-Z0-9_\\-]+$'))
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBallotSelectionForRound(data, roundData) {
+      let activeIds = safeActiveOptionIds(roundData);
+      let enforceActiveIds = activeIds.size() > 0;
+      let hasMaxLimit = ('maxSelections' in roundData && roundData.maxSelections is number && roundData.maxSelections >= 1);
+      let noTop3 = data.top3Rankings[0] == '' && data.top3Rankings[1] == '' && data.top3Rankings[2] == '';
+      let hasAnyTop3 = data.top3Rankings[0] != '' || data.top3Rankings[1] != '' || data.top3Rankings[2] != '';
+      let top3Unique = (data.top3Rankings[0] == '' || (data.top3Rankings[0] != data.top3Rankings[1] && data.top3Rankings[0] != data.top3Rankings[2]))
+        && (data.top3Rankings[1] == '' || data.top3Rankings[1] != data.top3Rankings[2]);
+      let idsValid = !enforceActiveIds
+        || (
+          data.selectedOptionIds.hasOnly(activeIds)
+          && (data.favoriteOptionId == '' || data.favoriteOptionId in activeIds)
+          && (data.top3Rankings[0] == '' || data.top3Rankings[0] in activeIds)
+          && (data.top3Rankings[1] == '' || data.top3Rankings[1] in activeIds)
+          && (data.top3Rankings[2] == '' || data.top3Rankings[2] in activeIds)
+          && data.logoComments.keys().hasOnly(activeIds)
+        );
+
+      return top3Unique
+        && idsValid
+        && data.selectedOptionIds.size() <= roundData.validOptionCount
+        && (
+          (
+            data.participationState == 'comment_only'
+            && data.noneSelected == false
+            && data.selectedOptionIds.size() == 0
+            && data.favoriteOptionId == ''
+            && noTop3
+            && (data.generalComment.size() > 0 || data.logoComments.size() > 0)
+          )
+          || (
+            data.participationState == 'none_suitable'
+            && data.noneSelected == true
+            && data.selectedOptionIds.size() == 0
+            && data.favoriteOptionId == ''
+            && noTop3
+          )
+          || (
+            data.participationState == 'voted'
+            && data.noneSelected == false
+            && (
+              (
+                roundData.votingMethod == 'single_choice'
+                && data.selectedOptionIds.size() == 1
+                && data.favoriteOptionId == ''
+                && noTop3
+              )
+              || (
+                roundData.votingMethod == 'multiple_choice'
+                && data.selectedOptionIds.size() >= 1
+                && (!hasMaxLimit || data.selectedOptionIds.size() <= roundData.maxSelections)
+                && data.favoriteOptionId == ''
+                && noTop3
+              )
+              || (
+                roundData.votingMethod == 'top_3_ranking'
+                && data.selectedOptionIds.size() == 0
+                && data.favoriteOptionId == ''
+                && hasAnyTop3
+              )
+              || (
+                roundData.votingMethod == 'multiple_with_favorite'
+                && data.selectedOptionIds.size() >= 1
+                && (!hasMaxLimit || data.selectedOptionIds.size() <= roundData.maxSelections)
+                && (data.favoriteOptionId == '' || data.favoriteOptionId in data.selectedOptionIds)
+                && noTop3
+              )
+            )
+          )
+        );
+    }
+
+    function isValidBallot(data, projectId, roundId, memberId, roundData) {
+      return data.keys().hasAll([
+          'ballotId',
+          'projectId',
+          'roundId',
+          'memberId',
+          'memberName',
+          'ownerUid',
+          'votingMethod',
+          'participationState',
+          'noneSelected',
+          'selectedOptionIds',
+          'favoriteOptionId',
+          'top3Rankings',
+          'logoComments',
+          'generalComment',
+          'weight',
+          'submittedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ballotId',
+          'projectId',
+          'roundId',
+          'memberId',
+          'memberName',
+          'ownerUid',
+          'votingMethod',
+          'participationState',
+          'noneSelected',
+          'selectedOptionIds',
+          'favoriteOptionId',
+          'top3Rankings',
+          'logoComments',
+          'generalComment',
+          'weight',
+          'submittedAt',
+          'updatedAt'
+        ])
+        && data.ballotId is string
+        && data.ballotId == roundId + '__' + memberId
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && isValidId(data.roundId)
+        && data.roundId == roundId
+        && isValidId(data.memberId)
+        && data.memberId == memberId
+        && data.memberName is string
+        && data.memberName.size() >= 1
+        && data.memberName.size() <= 60
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.votingMethod is string
+        && data.votingMethod == roundData.votingMethod
+        && data.participationState in ['comment_only', 'none_suitable', 'voted']
+        && data.noneSelected is bool
+        && data.selectedOptionIds is list
+        && data.selectedOptionIds.size() <= 50
+        && data.selectedOptionIds.toSet().size() == data.selectedOptionIds.size()
+        && data.favoriteOptionId is string
+        && data.favoriteOptionId.size() <= 64
+        && (data.favoriteOptionId == '' || isValidId(data.favoriteOptionId))
+        && data.top3Rankings is list
+        && data.top3Rankings.size() == 3
+        && data.top3Rankings[0] is string
+        && data.top3Rankings[1] is string
+        && data.top3Rankings[2] is string
+        && (data.top3Rankings[0] == '' || isValidId(data.top3Rankings[0]))
+        && (data.top3Rankings[1] == '' || isValidId(data.top3Rankings[1]))
+        && (data.top3Rankings[2] == '' || isValidId(data.top3Rankings[2]))
+        && areAllLogoCommentsValid(data.logoComments)
+        && data.generalComment is string
+        && data.generalComment.size() <= 2000
+        && data.weight is number
+        && data.weight == 1
+        && data.submittedAt is timestamp
+        && data.submittedAt == request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && isValidBallotSelectionForRound(data, roundData);
+    }
+
+    function isValidParticipationStatus(data, projectId, roundId, memberId) {
+      return data.keys().hasAll([
+          'memberId',
+          'roundId',
+          'projectId',
+          'memberName',
+          'status',
+          'sessionOwnerUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'memberId',
+          'roundId',
+          'projectId',
+          'memberName',
+          'status',
+          'sessionOwnerUid',
+          'updatedAt'
+        ])
+        && isValidId(data.memberId)
+        && data.memberId == memberId
+        && isValidId(data.roundId)
+        && data.roundId == roundId
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && data.memberName is string
+        && data.memberName.size() >= 1
+        && data.memberName.size() <= 60
+        && data.status in ['comment_only', 'none_suitable', 'voted']
+        && data.sessionOwnerUid is string
+        && data.sessionOwnerUid == request.auth.uid
+        && data.sessionOwnerUid.size() >= 1
+        && data.sessionOwnerUid.size() <= 128
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublishedSummaryMap(summary) {
+      return summary is map
+        && summary.keys().hasAll([
+          'activeMembersTotal',
+          'participatedCount',
+          'votedCount',
+          'commentOnlyCount',
+          'noneSuitableCount',
+          'notParticipatedCount',
+          'supportDenominator',
+          'noneSuitablePercent',
+          'totalCommentsCount',
+          'logoCommentsCount',
+          'generalCommentsCount'
+        ])
+        && summary.keys().hasOnly([
+          'activeMembersTotal',
+          'participatedCount',
+          'votedCount',
+          'commentOnlyCount',
+          'noneSuitableCount',
+          'notParticipatedCount',
+          'supportDenominator',
+          'noneSuitablePercent',
+          'totalCommentsCount',
+          'logoCommentsCount',
+          'generalCommentsCount'
+        ])
+        && summary.activeMembersTotal is number && summary.activeMembersTotal >= 0
+        && summary.participatedCount is number && summary.participatedCount >= 0
+        && summary.votedCount is number && summary.votedCount >= 0
+        && summary.commentOnlyCount is number && summary.commentOnlyCount >= 0
+        && summary.noneSuitableCount is number && summary.noneSuitableCount >= 0
+        && summary.notParticipatedCount is number && summary.notParticipatedCount >= 0
+        && summary.supportDenominator is number && summary.supportDenominator >= 0
+        && summary.noneSuitablePercent is number && summary.noneSuitablePercent >= 0
+        && summary.totalCommentsCount is number && summary.totalCommentsCount >= 0
+        && summary.logoCommentsCount is number && summary.logoCommentsCount >= 0
+        && summary.generalCommentsCount is number && summary.generalCommentsCount >= 0;
+    }
+
+    function isValidPublishedSummary(data, projectId, roundId) {
+      return data.keys().hasAll([
+          'docType',
+          'projectId',
+          'roundId',
+          'roundNumber',
+          'roundName',
+          'votingMethod',
+          'maxSelections',
+          'publishMode',
+          'summary',
+          'sumOfSupportPercentages',
+          'maxSupportCount',
+          'maxTotalPoints',
+          'maxFavoriteCount',
+          'options',
+          'approval',
+          'publishedByUid',
+          'publishedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docType',
+          'projectId',
+          'roundId',
+          'roundNumber',
+          'roundName',
+          'votingMethod',
+          'maxSelections',
+          'publishMode',
+          'summary',
+          'sumOfSupportPercentages',
+          'maxSupportCount',
+          'maxTotalPoints',
+          'maxFavoriteCount',
+          'options',
+          'approval',
+          'publishedByUid',
+          'publishedAt',
+          'updatedAt'
+        ])
+        && data.docType == 'summary'
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && isValidId(data.roundId)
+        && data.roundId == roundId
+        && data.roundNumber is number
+        && data.roundNumber >= 1
+        && data.roundNumber <= 1000
+        && data.roundName is string
+        && data.roundName.size() >= 2
+        && data.roundName.size() <= 120
+        && data.votingMethod in [
+          'single_choice',
+          'multiple_choice',
+          'top_3_ranking',
+          'multiple_with_favorite'
+        ]
+        && (data.maxSelections == null || (data.maxSelections is number && data.maxSelections >= 1 && data.maxSelections <= 50))
+        && data.publishMode in ['private', 'summary', 'detailed']
+        && isValidPublishedSummaryMap(data.summary)
+        && data.sumOfSupportPercentages is number && data.sumOfSupportPercentages >= 0
+        && data.maxSupportCount is number && data.maxSupportCount >= 0
+        && data.maxTotalPoints is number && data.maxTotalPoints >= 0
+        && data.maxFavoriteCount is number && data.maxFavoriteCount >= 0
+        && data.options is list
+        && data.options.size() <= 50
+        && (data.options.size() == 0 || data.options[0] is map)
+        && isValidApprovalMap(data.approval)
+        && data.publishedByUid is string
+        && data.publishedByUid == request.auth.uid
+        && data.publishedByUid.size() >= 1
+        && data.publishedByUid.size() <= 128
+        && data.publishedAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublishedDetailed(data, projectId, roundId) {
+      return data.keys().hasAll([
+          'docType',
+          'projectId',
+          'roundId',
+          'publishMode',
+          'matrixRows',
+          'logoFeedback',
+          'generalFeedback',
+          'publishedByUid',
+          'publishedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docType',
+          'projectId',
+          'roundId',
+          'publishMode',
+          'matrixRows',
+          'logoFeedback',
+          'generalFeedback',
+          'publishedByUid',
+          'publishedAt',
+          'updatedAt'
+        ])
+        && data.docType == 'detailed'
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && isValidId(data.roundId)
+        && data.roundId == roundId
+        && data.publishMode == 'detailed'
+        && data.matrixRows is list
+        && data.matrixRows.size() <= 200
+        && (data.matrixRows.size() == 0 || data.matrixRows[0] is map)
+        && data.logoFeedback is list
+        && data.logoFeedback.size() <= 500
+        && (data.logoFeedback.size() == 0 || data.logoFeedback[0] is map)
+        && data.generalFeedback is list
+        && data.generalFeedback.size() <= 200
+        && (data.generalFeedback.size() == 0 || data.generalFeedback[0] is map)
+        && data.publishedByUid is string
+        && data.publishedByUid == request.auth.uid
+        && data.publishedByUid.size() >= 1
+        && data.publishedByUid.size() <= 128
+        && data.publishedAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLogoDesign(data, projectId, logoId) {
+      return data.keys().hasAll([
+          'logoId',
+          'projectId',
+          'code',
+          'title',
+          'directionLabel',
+          'conceptNote',
+          'imageUrl',
+          'cloudinaryPublicId',
+          'width',
+          'height',
+          'sortOrder',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'logoId',
+          'projectId',
+          'code',
+          'title',
+          'directionLabel',
+          'conceptNote',
+          'imageUrl',
+          'cloudinaryPublicId',
+          'width',
+          'height',
+          'sortOrder',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.logoId is string
+        && data.logoId == logoId
+        && data.logoId.size() >= 2
+        && data.logoId.size() <= 64
+        && data.logoId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidSlug(data.projectId)
+        && data.projectId == projectId
+        && data.code is string
+        && data.code.size() >= 1
+        && data.code.size() <= 24
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.directionLabel is string
+        && data.directionLabel.size() <= 80
+        && data.conceptNote is string
+        && data.conceptNote.size() <= 1000
+        && isValidHttpsUrl(data.imageUrl)
+        && data.cloudinaryPublicId is string
+        && data.cloudinaryPublicId.size() <= 255
+        && data.width is number
+        && data.width >= 0
+        && data.width <= 20000
+        && data.height is number
+        && data.height >= 0
+        && data.height <= 20000
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.sortOrder <= 1000
+        && data.active is bool
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBootstrapConfig(data) {
+      return data.keys().hasAll(['seeded', 'version', 'seededByUid', 'seededAt'])
+        && data.keys().hasOnly(['seeded', 'version', 'seededByUid', 'seededAt'])
+        && data.seeded is bool
+        && data.seeded == true
+        && data.version is string
+        && data.version.size() >= 1
+        && data.version.size() <= 20
+        && data.seededByUid is string
+        && data.seededByUid == request.auth.uid
+        && data.seededByUid.size() >= 1
+        && data.seededByUid.size() <= 128
+        && data.seededAt is timestamp
+        && data.seededAt == request.time;
+    }
+
+    // Pillar 7 Atomicity Guarantee:
+    // Verifies that project.openRoundId strictly matches the single open round in /rounds/{roundId}
+    function isProjectOpenRoundPointerConsistent(projectId) {
+      let prevOpenId = safeOpenRoundId(existing());
+      let nextOpenId = safeOpenRoundId(incoming());
+      return (
+        (
+          nextOpenId == ''
+          || (
+            existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId))
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId)).data.status == 'open'
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId)).data.validOptionCount >= 1
+          )
+        )
+        && (
+          prevOpenId == ''
+          || prevOpenId == nextOpenId
+          || (
+            existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(prevOpenId))
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(prevOpenId)).data.status != 'open'
+          )
+        )
+      );
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isGoogleVerified()
+        && isValidId(adminUid)
+        && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /members/{memberId} ---
+    match /members/{memberId} {
+      allow get: if isSignedIn()
+        && isValidId(memberId)
+        && (resource == null || existing().active == true || isAdmin());
+
+      allow list: if isSignedIn()
+        && (existing().active == true || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidId(memberId)
+        && isValidMember(incoming(), memberId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().active == true
+            && (
+              incoming().isPreset == false
+              || (incoming().isPreset == true && isAllowedPresetMemberId(memberId))
+            )
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(memberId)
+        && isValidMember(incoming(), memberId)
+        && incoming().memberId == existing().memberId
+        && incoming().isPreset == existing().isPreset
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'normalizedName',
+          'sortOrder',
+          'active',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /projects/{projectId} ---
+    match /projects/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(projectId)
+        && (resource == null || existing().isPublished == true || isAdmin());
+
+      allow list: if isSignedIn()
+        && (existing().isPublished == true || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && safeOpenRoundId(incoming()) == ''
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isAllowedPresetProjectId(projectId)
+            && incoming().status == 'open'
+            && incoming().active == true
+            && incoming().isPublished == true
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().projectId == existing().projectId
+        && incoming().slug == existing().slug
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'subtitle',
+          'description',
+          'roundLabel',
+          'status',
+          'isPublished',
+          'sortOrder',
+          'active',
+          'coverImageUrl',
+          'logoCount',
+          'openRoundId',
+          'openRoundName',
+          'openRoundMethod',
+          'roundCount',
+          'updatedAt'
+        ])
+        && isProjectOpenRoundPointerConsistent(projectId);
+
+      allow delete: if false;
+
+      // --- Subcollection: /projects/{projectId}/rounds/{roundId} ---
+      match /rounds/{roundId} {
+        allow get: if isSignedIn()
+          && isValidSlug(projectId)
+          && isValidId(roundId)
+          && (
+            isAdmin()
+            || (
+              (resource == null || existing().status in ['open', 'closed'])
+              && isParentProjectPublished(projectId)
+            )
+          );
+
+        allow list: if isSignedIn()
+          && isValidSlug(projectId)
+          && (
+            isAdmin()
+            || (existing().status in ['open', 'closed'] && isParentProjectPublished(projectId))
+          );
+
+        allow create: if isSignedIn()
+          && isValidSlug(projectId)
+          && isValidId(roundId)
+          && isValidVotingRound(incoming(), projectId, roundId)
+          && incoming().status == 'draft'
+          && safeHasResponses(incoming()) == false
+          && safeFirstBallotMemberId(incoming()) == ''
+          && safePublishMode(incoming()) == 'private'
+          && (!('approval' in incoming()) || incoming().approval == null)
+          && (incoming().validOptionCount == 0 || incoming().clonedFromRoundId != '')
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/projects/$(projectId));
+
+        allow update: if isSignedIn()
+          && isValidSlug(projectId)
+          && isValidId(roundId)
+          && isValidVotingRound(incoming(), projectId, roundId)
+          && incoming().roundId == existing().roundId
+          && incoming().projectId == existing().projectId
+          && incoming().clonedFromRoundId == existing().clonedFromRoundId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Branch 1: Admin lifecycle & configuration updates (locks critical config once hasResponses == true)
+            (
+              isAdmin()
+              && safeHasResponses(incoming()) == safeHasResponses(existing())
+              && safeFirstBallotMemberId(incoming()) == safeFirstBallotMemberId(existing())
+              && (existing().status != 'cancelled' || incoming().status != 'open')
+              && (
+                (
+                  !safeHasResponses(existing())
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'roundNumber',
+                    'name',
+                    'instructions',
+                    'votingMethod',
+                    'maxSelections',
+                    'status',
+                    'deadlineAt',
+                    'validOptionCount',
+                    'activeOptionIds',
+                    'openedAt',
+                    'closedAt',
+                    'publishMode',
+                    'publishedAt',
+                    'approval',
+                    'updatedAt'
+                  ])
+                )
+                || (
+                  safeHasResponses(existing())
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'name',
+                    'instructions',
+                    'deadlineAt',
+                    'status',
+                    'closedAt',
+                    'publishMode',
+                    'publishedAt',
+                    'approval',
+                    'updatedAt'
+                  ])
+                )
+              )
+              && (
+                incoming().status != 'open'
+                || (
+                  incoming().validOptionCount >= 1
+                  && safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) == roundId
+                  && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived'
+                )
+              )
+              && (
+                existing().status != 'open'
+                || incoming().status == 'open'
+                || safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) != roundId
+              )
+            )
+            // Branch 2: Atomic one-way first-ballot lock flip (hasResponses: false -> true)
+            || (
+              existing().status == 'open'
+              && !safeHasResponses(existing())
+              && incoming().hasResponses == true
+              && isValidId(incoming().firstBallotMemberId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'hasResponses',
+                'firstBallotMemberId',
+                'updatedAt'
+              ])
+              && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(incoming().firstBallotMemberId))
+              && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(incoming().firstBallotMemberId)).data.updatedAt == request.time
+              && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(incoming().firstBallotMemberId)).data.ownerUid == request.auth.uid
+            )
+          );
+
+        allow delete: if false;
+
+        // --- Subcollection: /projects/{projectId}/rounds/{roundId}/options/{optionId} ---
+        // Master Gate: Members only read active options of open/closed rounds in published projects.
+        // Immutable letter code (A, B, C...); bounded images array <= 20; locked structurally once round hasResponses == true.
+        match /options/{optionId} {
+          allow get: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(optionId)
+            && (
+              isAdmin()
+              || (
+                (resource == null || existing().active == true)
+                && isParentRoundPublic(projectId, roundId)
+              )
+            );
+
+          allow list: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && (
+              isAdmin()
+              || (existing().active == true && isParentRoundPublic(projectId, roundId))
+            );
+
+          allow create: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(optionId)
+            && isValidLogoOption(incoming(), projectId, roundId, optionId)
+            && incoming().createdByUid == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && isAdmin()
+            && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+            && !safeHasResponses(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data);
+
+          allow update: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(optionId)
+            && isValidLogoOption(incoming(), projectId, roundId, optionId)
+            && incoming().optionId == existing().optionId
+            && incoming().projectId == existing().projectId
+            && incoming().roundId == existing().roundId
+            && incoming().code == existing().code
+            && incoming().clonedFromOptionId == existing().clonedFromOptionId
+            && incoming().createdByUid == existing().createdByUid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && isAdmin()
+            && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+            && (
+              (
+                !safeHasResponses(get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data)
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'conceptName',
+                  'description',
+                  'coverImageUrl',
+                  'coverPublicId',
+                  'images',
+                  'imageCount',
+                  'sortOrder',
+                  'active',
+                  'updatedAt'
+                ])
+              )
+              || (
+                safeHasResponses(get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data)
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'conceptName',
+                  'description',
+                  'updatedAt'
+                ])
+              )
+            );
+
+          allow delete: if false;
+        }
+
+        // --- Subcollection: /projects/{projectId}/rounds/{roundId}/ballots/{memberId} ---
+        // 1 Member — 1 Round — 1 Ballot.
+        // Privacy: Only the submitting session (ownerUid) or Admin may read ballot content.
+        // Blind Overwrite: Any session picking memberId may overwrite via set() while round is open and before server deadline,
+        // without reading existing ballot data. Atomically synchronized with participationStatus/{memberId} and round.hasResponses.
+        match /ballots/{memberId} {
+          allow get: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(memberId)
+            && (
+              isAdmin()
+              || (
+                resource != null
+                && existing().ownerUid == request.auth.uid
+                && isParentRoundPublic(projectId, roundId)
+              )
+            );
+
+          allow list: if isAdmin();
+
+          allow create, update: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(memberId)
+            && isParentProjectPublished(projectId)
+            && exists(/databases/$(database)/documents/members/$(memberId))
+            && get(/databases/$(database)/documents/members/$(memberId)).data.active == true
+            && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+            && get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status == 'open'
+            && (
+              get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.deadlineAt == null
+              || request.time <= get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.deadlineAt
+            )
+            && isValidBallot(
+              incoming(),
+              projectId,
+              roundId,
+              memberId,
+              get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data
+            )
+            && safeHasResponses(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data) == true
+            && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId))
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId)).data.status == incoming().participationState
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId)).data.sessionOwnerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId)).data.updatedAt == request.time;
+
+          allow delete: if false;
+        }
+
+        // --- Subcollection: /projects/{projectId}/rounds/{roundId}/participationStatus/{memberId} ---
+        // Separated participation state with ZERO ballot choices/comments.
+        // Members may only get the status doc for their selected memberId (never list others).
+        // Writes are strictly coupled to a simultaneous ballot write in the exact same atomic batch.
+        match /participationStatus/{memberId} {
+          allow get: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(memberId)
+            && (
+              isAdmin()
+              || isParentRoundPublic(projectId, roundId)
+            );
+
+          allow list: if isAdmin();
+
+          allow create, update: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && isValidId(memberId)
+            && isValidParticipationStatus(incoming(), projectId, roundId, memberId)
+            && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId))
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.participationState == incoming().status
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.memberName == incoming().memberName
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.ownerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.updatedAt == request.time;
+
+          allow delete: if false;
+        }
+
+        // --- Subcollection: /projects/{projectId}/rounds/{roundId}/publishedResults/{docId} ---
+        // Split-document publishing architecture (summary vs detailed) strictly decoupled from private ballots.
+        // Enforces mode-aware access at database layer: zero private data sent to client in private or summary modes.
+        match /publishedResults/{docId} {
+          allow get: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && docId in ['summary', 'detailed']
+            && (
+              isAdmin()
+              || (
+                resource != null
+                && isParentProjectPublished(projectId)
+                && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+                && get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status == 'closed'
+                && (
+                  (
+                    docId == 'summary'
+                    && existing().publishMode in ['summary', 'detailed']
+                    && safePublishMode(get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data) in ['summary', 'detailed']
+                  )
+                  || (
+                    docId == 'detailed'
+                    && existing().publishMode == 'detailed'
+                    && safePublishMode(get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data) == 'detailed'
+                  )
+                )
+              )
+            );
+
+          allow list: if isAdmin();
+
+          allow create, update: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && docId in ['summary', 'detailed']
+            && isAdmin()
+            && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status == 'closed'
+            && (
+              (
+                docId == 'summary'
+                && isValidPublishedSummary(incoming(), projectId, roundId)
+                && safePublishMode(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data) == incoming().publishMode
+              )
+              || (
+                docId == 'detailed'
+                && isValidPublishedDetailed(incoming(), projectId, roundId)
+                && safePublishMode(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data) == 'detailed'
+              )
+            );
+
+          allow delete: if isSignedIn()
+            && isValidSlug(projectId)
+            && isValidId(roundId)
+            && docId in ['summary', 'detailed']
+            && isAdmin();
+        }
+      }
+
+      // --- Legacy Subcollection: /projects/{projectId}/logos/{logoId} ---
+      match /logos/{logoId} {
+        allow get: if isSignedIn()
+          && isValidSlug(projectId)
+          && isValidId(logoId)
+          && (
+            isAdmin()
+            || (
+              (resource == null || existing().active == true)
+              && isParentProjectPublished(projectId)
+            )
+          );
+
+        allow list: if isSignedIn()
+          && isValidSlug(projectId)
+          && (
+            isAdmin()
+            || (existing().active == true && isParentProjectPublished(projectId))
+          );
+
+        allow create: if isSignedIn()
+          && isValidSlug(projectId)
+          && isValidId(logoId)
+          && isValidLogoDesign(incoming(), projectId, logoId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/projects/$(projectId));
+
+        allow update: if isSignedIn()
+          && isValidSlug(projectId)
+          && isValidId(logoId)
+          && isValidLogoDesign(incoming(), projectId, logoId)
+          && incoming().logoId == existing().logoId
+          && incoming().projectId == existing().projectId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'code',
+            'title',
+            'directionLabel',
+            'conceptNote',
+            'imageUrl',
+            'cloudinaryPublicId',
+            'width',
+            'height',
+            'sortOrder',
+            'active',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSlug(projectId) && isValidId(logoId) && isAdmin();
+      }
+    }
+
+    // --- Collection: /appConfig/{configId} ---
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'bootstrap_v1';
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && configId == 'bootstrap_v1'
+        && isValidBootstrapConfig(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

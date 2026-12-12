@@ -1,0 +1,51 @@
+# Security Specification — Stage 02–08 (Auth, Rounds, Options, Ballots, Published Results & Approval)
+
+## 1. Data Invariants
+
+1. **Default Deny**: Any unmatched Firestore path is denied for both read and write.
+2. **Pre-Authorized Admin Only**: `/admins/{adminUid}` can NEVER be created, updated, or deleted via Client SDK. Admin access requires Google Sign-In (`firebase.sign_in_provider == 'google.com'`), `email_verified == true`, and an existing `/admins/{uid}` document with `active == true`.
+3. **Server-Side Signed Upload Boundary (`server.ts`)**:
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` live strictly in server-side `process.env` and are NEVER exposed to the browser.
+   - `POST /api/cloudinary/sign` verifies the caller's Firebase ID token (RS256 against official Firebase X.509 certificates + `/admins/{uid}` active check), enforces PNG/JPG/WebP, `<= 5 MB`, `< 20` images per option, and `overwrite: "false"`.
+4. **One Member — One Round — One Ballot (`/projects/{projectId}/rounds/{roundId}/ballots/{memberId}`)**:
+   - Keyed strictly by `memberId` with deterministic `ballotId == "${roundId}__${memberId}"` and equal `weight == 1`. Resubmitting overwrites the existing document rather than creating duplicates.
+   - **Session-Scoped Privacy**: `allow get` on `/ballots/{memberId}` is granted ONLY to Admins or to the exact Firebase session that wrote the ballot (`resource != null && existing().ownerUid == request.auth.uid`). `allow list` is Admin-only. Raw ballots are NEVER exposed to members even when results are published.
+   - **Separated Participation Status (`/projects/{projectId}/rounds/{roundId}/participationStatus/{memberId}`)**: Stores ONLY `{ memberId, roundId, projectId, memberName, status, sessionOwnerUid, updatedAt }` — ZERO logo choices and ZERO comments.
+   - **Blind Overwrite Without Reading Old Ballot**: `allow create, update` on `/ballots/{memberId}` does NOT read `existing()` fields, allowing atomic replacement before round close or server deadline.
+5. **Server-Enforced Round State, Server Deadline & Option/Selection Validity**:
+   - Ballots require `project.isPublished == true`, `round.status == 'open'`, `round.deadlineAt == null || request.time <= round.deadlineAt`, active member, valid `activeOptionIds`, valid mode limits, and atomic pairing with `participationStatus/{memberId}`.
+6. **One-Way Response Lock (`hasResponses: false -> true`)**:
+   - Once `round.hasResponses == true`, `votingMethod`, `maxSelections`, `roundNumber`, `validOptionCount`, `activeOptionIds`, and `openedAt` are immutable; new option creation is denied; option updates are limited to `conceptName`, `description`, `updatedAt`.
+7. **Separated `publishedResults` Subcollection & Mode-Enforced Privacy (Stage 08)**:
+   - Located at `/projects/{projectId}/rounds/{roundId}/publishedResults/{docId}` with strictly bounded document IDs `summary` and `detailed`.
+   - **Closed-Round Prerequisite**: `round.publishMode` can ONLY be `'summary'` or `'detailed'` when `round.status == 'closed'`. Open, draft, or cancelled rounds MUST remain `publishMode == 'private'`.
+   - **Zero UI-Only Hiding (Split Documents)**:
+     - `publishedResults/summary`: Contains ONLY aggregated counts, percentages, points, ranks, and design approval decision — **ZERO member names, ZERO memberIds, ZERO private comments**.
+     - `publishedResults/detailed`: Contains member-attributable matrix rows and feedback snapshot — written ONLY when `publishMode == 'detailed'`, and **deleted atomically** whenever Admin switches back to `'summary'` or `'private'`.
+   - **Rule-Enforced Read Gates**:
+     - `publishMode == 'private'`: Both `summary` and `detailed` return `PERMISSION_DENIED` to non-Admins.
+     - `publishMode == 'summary'`: `summary` is readable by signed-in members (on published project + closed round); `detailed` returns `PERMISSION_DENIED` to non-Admins.
+     - `publishMode == 'detailed'`: Both `summary` and `detailed` are readable by signed-in members (on published project + closed round); raw `ballots` remains strictly Admin/session-owner only.
+   - `allow list` on `publishedResults` is strictly `isAdmin()`.
+   - Writes (`create`, `update`, `delete`) on `publishedResults` are strictly `isAdmin()`, validated against `isValidPublishedSummary` / `isValidPublishedDetailed`, and cross-checked atomically via `getAfter(round)` so `round.status == 'closed'` and `round.publishMode` stays synchronized.
+8. **Design Approval Integrity**:
+   - Stored in `round.approval` (and mirrored into `publishedResults/summary` when published). Admin-only write, strictly schema-validated (`undecided`, `approved`, `revision_requested`), never auto-populated from vote counts.
+9. **History Preservation**:
+   - `allow delete: if false;` on `/members`, `/projects`, `/rounds`, `/options`, `/ballots`, and `/participationStatus`. Only `publishedResults/detailed` (and `publishedResults/summary` by Admin) may be cleaned up when unpublishing.
+
+## 2. The "Dirty Dozen" Adversarial Payloads (Stage 08 Security Audit)
+
+| # | Attack Vector | Target Path / Endpoint | Expected Result |
+| :--- | :--- | :--- | :--- |
+| 1 | Member attempting to read `publishedResults/summary` while `round.publishMode == 'private'` | `GET /projects/p1/rounds/r1/publishedResults/summary` | `PERMISSION_DENIED` |
+| 2 | Member attempting to read `publishedResults/detailed` while `round.publishMode == 'summary'` | `GET /projects/p1/rounds/r1/publishedResults/detailed` | `PERMISSION_DENIED` |
+| 3 | Member attempting to read `publishedResults/summary` or `detailed` while `round.status == 'open'` | `GET /projects/p1/rounds/r1/publishedResults/summary` | `PERMISSION_DENIED` |
+| 4 | Member attempting to `LIST` `publishedResults` or `ballots` even when `publishMode == 'detailed'` | `LIST /projects/p1/rounds/r1/publishedResults` or `.../ballots` | `PERMISSION_DENIED` |
+| 5 | Admin attempting to set `publishMode: 'summary'` or `'detailed'` on an `'open'` or `'draft'` round | `UPDATE /projects/p1/rounds/r1` (`status: 'open', publishMode: 'summary'`) | `PERMISSION_DENIED` |
+| 6 | Non-admin attempting to write or modify `publishedResults/summary`, `publishedResults/detailed`, or `round.approval` | `SET /projects/p1/rounds/r1/publishedResults/summary` | `PERMISSION_DENIED` |
+| 7 | Admin writing `publishedResults/detailed` while `round.publishMode` is `'summary'` or `'private'` | `SET /projects/p1/rounds/r1/publishedResults/detailed` | `PERMISSION_DENIED` |
+| 8 | Injecting shadow fields (`rawBallots`, `ownerUid`) into `publishedResults/summary` | `SET /projects/p1/rounds/r1/publishedResults/summary` (extra key) | `PERMISSION_DENIED` |
+| 9 | Injecting oversized string (`> 2000` chars) or invalid status into `round.approval` | `UPDATE /projects/p1/rounds/r1` (`approval.status: 'auto_approved'`) | `PERMISSION_DENIED` |
+| 10 | Session B attempting to read Session A's private ballot for the same `memberId` | `GET /projects/p1/rounds/r1/ballots/mem_su_tin` | `PERMISSION_DENIED` |
+| 11 | Submitting a ballot after `round.status == 'closed'` or after server `request.time > round.deadlineAt` | `SET /projects/p1/rounds/r1/ballots/mem_a` | `PERMISSION_DENIED` |
+| 12 | Admin mutating `votingMethod`/`activeOptionIds` or adding options after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1` or `CREATE .../options/opt_x` | `PERMISSION_DENIED` |

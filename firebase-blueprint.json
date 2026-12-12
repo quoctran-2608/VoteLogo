@@ -1,0 +1,914 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Pre-authorized Google-authenticated administrator record keyed by Firebase Auth UID. Managed strictly in Firebase Console.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified Google email address of the administrator."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable administrator name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Fixed administrator role."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether administrator privileges are currently active."
+        }
+      },
+      "required": ["uid", "role", "active"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Community participant profile with an immutable memberId, customizable sortOrder, and soft-hide active flag so history is never lost.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable unique identifier matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Trimmed Vietnamese display name."
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Lowercase NFC-normalized display name used for duplicate prevention."
+        },
+        "isPreset": {
+          "type": "boolean",
+          "description": "True if this member belongs to the initial seeded roster."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Optional explicit ordering index managed by Admin (0..10000)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the member is active and selectable in the member directory."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID that created this record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "memberId",
+        "displayName",
+        "normalizedName",
+        "isPreset",
+        "active",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Logo design review project record stored in Firestore. Supports archiving without deleting historical records and enforces a single open voting round via openRoundId.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Immutable project identifier matching the document ID."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "URL-safe slug matching the project identifier."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Project title."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 180,
+          "description": "Short editorial subtitle."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Project design brief and context."
+        },
+        "roundLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Summary label of the current or latest round."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "draft", "closed", "archived"],
+          "description": "Lifecycle status of the project."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "True when active is true and status is open or closed."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index (0..1000)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "False when archived; true otherwise."
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "pattern": "^(|https://.+)$",
+          "description": "Optional HTTPS Cloudinary cover image URL for the project card."
+        },
+        "logoCount": {
+          "type": "number",
+          "description": "Optional summary count of logo assets (0..500)."
+        },
+        "openRoundId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "Atomic pointer to the single currently open roundId under /projects/{projectId}/rounds."
+        },
+        "openRoundName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Denormalized display name of the currently open round."
+        },
+        "openRoundMethod": {
+          "type": "string",
+          "enum": ["", "single_choice", "multiple_choice", "top_3_ranking", "multiple_with_favorite"],
+          "description": "Denormalized voting method of the currently open round."
+        },
+        "roundCount": {
+          "type": "number",
+          "description": "Total number of rounds created for this project (0..500)."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID that created the project."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the project was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest project update."
+        }
+      },
+      "required": [
+        "projectId",
+        "slug",
+        "name",
+        "subtitle",
+        "description",
+        "roundLabel",
+        "status",
+        "isPublished",
+        "sortOrder",
+        "active",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VotingRound": {
+      "title": "VotingRound",
+      "description": "A structured voting round belonging to a project. Enforces single-open-round-per-project atomically with parent project openRoundId, maintains activeOptionIds for O(1) ballot validation, and locks structural config/options once hasResponses becomes true.",
+      "type": "object",
+      "properties": {
+        "roundId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable round identifier matching the document ID."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Parent project identifier matching the path parameter."
+        },
+        "roundNumber": {
+          "type": "number",
+          "description": "Sequential round number within the project (1..1000)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Voting round display name."
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000,
+          "description": "Member guidance and evaluation criteria for this round."
+        },
+        "votingMethod": {
+          "type": "string",
+          "enum": ["single_choice", "multiple_choice", "top_3_ranking", "multiple_with_favorite"],
+          "description": "Voting method configured for this round. Immutable once hasResponses is true."
+        },
+        "maxSelections": {
+          "type": "number",
+          "description": "Optional maximum number of selectable logo options for multiple-choice modes (1..50, or null for unlimited). Immutable once hasResponses is true."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "open", "closed", "cancelled"],
+          "description": "Lifecycle status of the voting round."
+        },
+        "deadlineAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional voting deadline timestamp (or null when no deadline is set). Enforced against server request.time."
+        },
+        "validOptionCount": {
+          "type": "number",
+          "description": "Count of active logo options with at least 1 valid image (0..500). Must be >= 1 before status can become open."
+        },
+        "activeOptionIds": {
+          "type": "array",
+          "description": "Bounded list (0..50) of active valid optionIds in this round used by Firestore Security Rules for O(1) ballot option validation. Immutable once hasResponses is true."
+        },
+        "hasResponses": {
+          "type": "boolean",
+          "description": "One-way lock flag flipped atomically from false to true on the first ballot submission. Locks round voting config and logo option designs."
+        },
+        "firstBallotMemberId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "MemberId whose first ballot atomically flipped hasResponses to true."
+        },
+        "clonedFromRoundId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "Optional source roundId when duplicated as a draft with reused Cloudinary URLs."
+        },
+        "openedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when the round was opened."
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when the round was closed or cancelled."
+        },
+        "publishMode": {
+          "type": "string",
+          "enum": ["private", "summary", "detailed"],
+          "description": "Result visibility mode (defaults to private). May only be set to summary or detailed when status is closed."
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when results were published to members (or null when private)."
+        },
+        "approval": {
+          "type": "object",
+          "description": "Optional authority design approval decision recorded by Admin (status: undecided|approved|revision_requested, approvedOptionId, approvedOptionCode, approvedOptionName, version, approverName, decisionDate, reason, updatedByUid, updatedAtMs)."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the Admin who created this round."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the round was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "roundId",
+        "projectId",
+        "roundNumber",
+        "name",
+        "instructions",
+        "votingMethod",
+        "status",
+        "deadlineAt",
+        "validOptionCount",
+        "clonedFromRoundId",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LogoOption": {
+      "title": "LogoOption",
+      "description": "A logo design option inside a specific voting round, identified by an immutable letter code (A, B, C...) with up to 20 signed Cloudinary images (cover + variants/mockups). Structural edits lock once parent round hasResponses is true.",
+      "type": "object",
+      "properties": {
+        "optionId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable option identifier matching the document ID."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Parent project identifier matching the path."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent round identifier matching the path."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8,
+          "pattern": "^[A-Z]+$",
+          "description": "Immutable letter code A, B, C... assigned sequentially within the round."
+        },
+        "conceptName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional concept title."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000,
+          "description": "Concept description and design rationale."
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "pattern": "^(|https://.+)$",
+          "description": "Public HTTPS Cloudinary URL of the selected cover image (defaults to first image)."
+        },
+        "coverPublicId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 255,
+          "description": "Cloudinary public_id of the selected cover image."
+        },
+        "images": {
+          "type": "array",
+          "description": "Bounded list (0..20) of Cloudinary image metadata maps (id, secureUrl, publicId, version, width, height, bytes <= 5MB, format in png/jpg/jpeg/webp, caption, isCover, sortOrder)."
+        },
+        "imageCount": {
+          "type": "number",
+          "description": "Exact count of images in the images array (0..20)."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display order within the round (1..500)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Soft-active flag (false hides option without deleting historical records)."
+        },
+        "clonedFromOptionId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "Optional source optionId when duplicated from a prior round reusing existing image URLs."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the Admin who created this option."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the option was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "optionId",
+        "projectId",
+        "roundId",
+        "code",
+        "conceptName",
+        "description",
+        "coverImageUrl",
+        "coverPublicId",
+        "images",
+        "imageCount",
+        "sortOrder",
+        "active",
+        "clonedFromOptionId",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Ballot": {
+      "title": "Ballot",
+      "description": "Private single ballot per member per voting round keyed by memberId under /projects/{projectId}/rounds/{roundId}/ballots/{memberId}. Contains selections and optional per-logo/general comments. Readable only by the submitting session (ownerUid) or Admin; blind-overwritable before round close/deadline.",
+      "type": "object",
+      "properties": {
+        "ballotId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deterministic composite identifier `${roundId}__${memberId}`."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Parent project identifier."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent voting round identifier."
+        },
+        "memberId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Fixed member identifier matching the document ID."
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name snapshot at submission time."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that submitted or replaced this ballot. Only this session (or Admin) may read back ballot content."
+        },
+        "votingMethod": {
+          "type": "string",
+          "enum": ["single_choice", "multiple_choice", "top_3_ranking", "multiple_with_favorite"],
+          "description": "Voting method snapshot matching the parent round."
+        },
+        "participationState": {
+          "type": "string",
+          "enum": ["comment_only", "none_suitable", "voted"],
+          "description": "Derived participation status stored on the ballot and mirrored atomically to participationStatus."
+        },
+        "noneSelected": {
+          "type": "boolean",
+          "description": "True when the member chose 'Chưa có phương án phù hợp' (mutually exclusive with logo selections)."
+        },
+        "selectedOptionIds": {
+          "type": "array",
+          "description": "Deduplicated list of selected active optionIds (used for single_choice, multiple_choice, multiple_with_favorite)."
+        },
+        "favoriteOptionId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "Optional single favorite optionId (must belong to selectedOptionIds in multiple_with_favorite mode)."
+        },
+        "top3Rankings": {
+          "type": "array",
+          "description": "Fixed 3-element array [rank1OptionId, rank2OptionId, rank3OptionId] (3-2-1 points, '' for empty slots, no duplicates)."
+        },
+        "logoComments": {
+          "type": "object",
+          "description": "Optional map of optionId -> trimmed feedback text (up to 20 entries, each 1..1000 chars). Allowed for both selected and unselected logos."
+        },
+        "generalComment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000,
+          "description": "Optional general feedback for the entire round."
+        },
+        "weight": {
+          "type": "number",
+          "description": "Equal voting weight fixed at 1 for every member."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the ballot submission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest ballot write."
+        }
+      },
+      "required": [
+        "ballotId",
+        "projectId",
+        "roundId",
+        "memberId",
+        "memberName",
+        "ownerUid",
+        "votingMethod",
+        "participationState",
+        "noneSelected",
+        "selectedOptionIds",
+        "favoriteOptionId",
+        "top3Rankings",
+        "logoComments",
+        "generalComment",
+        "weight",
+        "submittedAt",
+        "updatedAt"
+      ]
+    },
+    "ParticipationStatus": {
+      "title": "ParticipationStatus",
+      "description": "Separated participation record per member per round containing NO ballot selections or comments. Allows another session picking the same member name to know a ballot already exists (for overwrite warning) without ever reading private ballot content.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Fixed member identifier matching the document ID."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent voting round identifier."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Parent project identifier."
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Member display name snapshot."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["comment_only", "none_suitable", "voted"],
+          "description": "Current participation state synchronized atomically with ballots/{memberId}."
+        },
+        "sessionOwnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Opaque Firebase Auth UID of the submitting session so the client only requests private ballot content when matching the active session."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp matching the paired ballot write."
+        }
+      },
+      "required": [
+        "memberId",
+        "roundId",
+        "projectId",
+        "memberName",
+        "status",
+        "sessionOwnerUid",
+        "updatedAt"
+      ]
+    },
+    "LogoDesign": {
+      "title": "LogoDesign",
+      "description": "Legacy project-level logo specimen subcollection retained for backward compatibility.",
+      "type": "object",
+      "properties": {
+        "logoId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "code": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "directionLabel": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "conceptNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000,
+          "pattern": "^https://.+$"
+        },
+        "cloudinaryPublicId": { "type": "string", "minLength": 0, "maxLength": 255 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "logoId",
+        "projectId",
+        "code",
+        "title",
+        "directionLabel",
+        "conceptNote",
+        "imageUrl",
+        "cloudinaryPublicId",
+        "width",
+        "height",
+        "sortOrder",
+        "active",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublishedResultsSummary": {
+      "title": "PublishedResultsSummary",
+      "description": "Aggregated non-identifying published results document stored at /projects/{projectId}/rounds/{roundId}/publishedResults/summary. Contains ZERO member identities or private comments; readable by members ONLY when parent round status is closed and publishMode is summary or detailed.",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["summary"] },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roundNumber": { "type": "number" },
+        "roundName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "votingMethod": {
+          "type": "string",
+          "enum": ["single_choice", "multiple_choice", "top_3_ranking", "multiple_with_favorite"]
+        },
+        "maxSelections": { "type": "number" },
+        "publishMode": {
+          "type": "string",
+          "enum": ["private", "summary", "detailed"]
+        },
+        "summary": {
+          "type": "object",
+          "description": "Aggregated participation KPIs (activeMembersTotal, participatedCount, votedCount, commentOnlyCount, noneSuitableCount, notParticipatedCount, supportDenominator, noneSuitablePercent, totalCommentsCount, logoCommentsCount, generalCommentsCount)."
+        },
+        "sumOfSupportPercentages": { "type": "number" },
+        "maxSupportCount": { "type": "number" },
+        "maxTotalPoints": { "type": "number" },
+        "maxFavoriteCount": { "type": "number" },
+        "options": {
+          "type": "array",
+          "description": "Bounded list (0..50) of aggregated option analytics without any member identity or comment text."
+        },
+        "approval": {
+          "type": "object",
+          "description": "Snapshot of the authority design approval decision (or null)."
+        },
+        "publishedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docType",
+        "projectId",
+        "roundId",
+        "roundNumber",
+        "roundName",
+        "votingMethod",
+        "maxSelections",
+        "publishMode",
+        "summary",
+        "sumOfSupportPercentages",
+        "maxSupportCount",
+        "maxTotalPoints",
+        "maxFavoriteCount",
+        "options",
+        "approval",
+        "publishedByUid",
+        "publishedAt",
+        "updatedAt"
+      ]
+    },
+    "PublishedResultsDetailed": {
+      "title": "PublishedResultsDetailed",
+      "description": "Detailed member-attributable published results document stored at /projects/{projectId}/rounds/{roundId}/publishedResults/detailed. Exists ONLY when publishMode is detailed (deleted atomically on revert to summary/private); readable by members ONLY when parent round status is closed and publishMode is detailed.",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["detailed"] },
+        "projectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "publishMode": { "type": "string", "enum": ["detailed"] },
+        "matrixRows": {
+          "type": "array",
+          "description": "Bounded list (0..200) of sanitized member voting matrix rows without auth UIDs."
+        },
+        "logoFeedback": {
+          "type": "array",
+          "description": "Bounded list (0..500) of published per-logo comments."
+        },
+        "generalFeedback": {
+          "type": "array",
+          "description": "Bounded list (0..200) of published general round comments."
+        },
+        "publishedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docType",
+        "projectId",
+        "roundId",
+        "publishMode",
+        "matrixRows",
+        "logoFeedback",
+        "generalFeedback",
+        "publishedByUid",
+        "publishedAt",
+        "updatedAt"
+      ]
+    },
+    "AppBootstrapConfig": {
+      "title": "AppBootstrapConfig",
+      "description": "One-time bootstrap sentinel confirming initial preset members and projects have been seeded.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "version": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "seededByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "version", "seededByUid", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Pre-authorized admin registry keyed by Google Firebase Auth UID."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Fixed-ID participant roster supporting preset members, self-registration, sorting, and soft hiding (no deletion)."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Design review projects supporting archiving (no deletion) and atomic openRoundId pointer."
+    },
+    "/projects/{projectId}/rounds/{roundId}": {
+      "schema": { "$ref": "#/entities/VotingRound" },
+      "description": "Voting rounds under each project with 4 statuses, 4 voting methods, optional deadline, publishMode, approval decision, draft duplication, activeOptionIds, one-way hasResponses lock, and atomic single-open-round enforcement."
+    },
+    "/projects/{projectId}/rounds/{roundId}/options/{optionId}": {
+      "schema": { "$ref": "#/entities/LogoOption" },
+      "description": "Round-scoped logo options (fixed codes A, B, C...) with up to 20 signed Cloudinary images (cover + variants/mockups). Structural edits locked once parent round hasResponses is true."
+    },
+    "/projects/{projectId}/rounds/{roundId}/ballots/{memberId}": {
+      "schema": { "$ref": "#/entities/Ballot" },
+      "description": "Private 1-member-1-round-1-ballot documents keyed by memberId. Session-scoped read (ownerUid) or Admin; blind overwrite allowed before round close/deadline."
+    },
+    "/projects/{projectId}/rounds/{roundId}/participationStatus/{memberId}": {
+      "schema": { "$ref": "#/entities/ParticipationStatus" },
+      "description": "Separated participation state per member per round without ballot content, atomically synchronized with ballots/{memberId}."
+    },
+    "/projects/{projectId}/rounds/{roundId}/publishedResults/{docId}": {
+      "schema": { "$ref": "#/entities/PublishedResultsSummary" },
+      "description": "Separated published results documents (summary and detailed) governed strictly by parent round status == closed and publishMode (private/summary/detailed). Never exposes raw ballots."
+    },
+    "/projects/{projectId}/logos/{logoId}": {
+      "schema": { "$ref": "#/entities/LogoDesign" },
+      "description": "Legacy project-level logo specimens subcollection."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppBootstrapConfig" },
+      "description": "One-time initialization sentinel document (bootstrap_v1)."
+    }
+  }
+}
