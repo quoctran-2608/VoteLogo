@@ -2869,6 +2869,40 @@ function getFirebaseErrorCode(error: unknown): string {
   return '';
 }
 
+function getFirebaseErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String((error as { message?: unknown }).message);
+  }
+  return String(error);
+}
+
+/**
+ * Logs only non-PII technical diagnostics for failed ballot submissions.
+ * Never logs member identity, displayName, option choices, or comment text.
+ */
+function logBallotSubmitDiagnostic(
+  stage: 'initial_commit' | 'race_retry_commit' | 'verify_round_state',
+  error: unknown,
+  meta: {
+    projectId: string;
+    roundId: string;
+    votingMethod: VotingMethod;
+    flipRoundHasResponses: boolean;
+    selectedCount: number;
+    logoCommentCount: number;
+  }
+): void {
+  console.error('[VoteLogo] Ballot submission failed', {
+    stage,
+    code: getFirebaseErrorCode(error) || 'unknown',
+    message: getFirebaseErrorMessage(error),
+    ...meta,
+  });
+}
+
 async function commitWithTimeout(
   commitPromise: Promise<void>,
   timeoutMs = 15000
@@ -2988,6 +3022,17 @@ export async function submitBallotAtomically(params: {
     member.memberId
   );
 
+  const diagnosticBase = {
+    projectId: project.projectId,
+    roundId: round.roundId,
+    votingMethod: round.votingMethod,
+    selectedCount:
+      round.votingMethod === 'top_3_ranking'
+        ? payload.top3Rankings.filter(Boolean).length
+        : payload.selectedOptionIds.length,
+    logoCommentCount: Object.keys(payload.logoComments).length,
+  };
+
   const runAtomicBatch = async (flipRoundHasResponses: boolean): Promise<void> => {
     const batch = writeBatch(db);
     const now = serverTimestamp();
@@ -3020,8 +3065,10 @@ export async function submitBallotAtomically(params: {
     await commitWithTimeout(batch.commit());
   };
 
+  const initialFlip = !round.hasResponses;
+
   try {
-    await runAtomicBatch(!round.hasResponses);
+    await runAtomicBatch(initialFlip);
     return {
       ok: true,
       participationState: payload.participationState,
@@ -3029,47 +3076,10 @@ export async function submitBallotAtomically(params: {
     };
   } catch (firstError) {
     const firstCode = getFirebaseErrorCode(firstError);
-
-    // Handle benign first-ballot race condition: if another member flipped hasResponses simultaneously,
-    // verify the live round doc (public, never reads ballots) and retry once as a 2-doc batch.
-    if (!round.hasResponses && firstCode === 'permission-denied') {
-      try {
-        const liveRoundSnap = await getDoc(roundRef);
-        if (liveRoundSnap.exists()) {
-          const liveRound = mapVotingRoundDoc(
-            liveRoundSnap.id,
-            project.projectId,
-            liveRoundSnap.data() as Record<string, unknown>
-          );
-          if (liveRound.status !== 'open') {
-            return {
-              ok: false,
-              code: 'round_closed',
-              error:
-                'Vòng bình chọn vừa được đóng trong lúc bạn gửi phiếu. Bản nháp của bạn vẫn được giữ nguyên.',
-            };
-          }
-          if (liveRound.hasResponses) {
-            await runAtomicBatch(false);
-            return {
-              ok: true,
-              participationState: payload.participationState,
-              submittedAtMs: Date.now(),
-            };
-          }
-        }
-      } catch (retryError) {
-        const retryCode = getFirebaseErrorCode(retryError);
-        if (retryCode === 'unavailable' || retryCode === 'deadline-exceeded') {
-          return {
-            ok: false,
-            code: 'network',
-            error:
-              'Không thể kết nối máy chủ để xác nhận lưu phiếu. Bản nháp của bạn vẫn được giữ nguyên — vui lòng thử gửi lại.',
-          };
-        }
-      }
-    }
+    logBallotSubmitDiagnostic('initial_commit', firstError, {
+      ...diagnosticBase,
+      flipRoundHasResponses: initialFlip,
+    });
 
     if (
       firstCode === 'unavailable' ||
@@ -3084,12 +3094,104 @@ export async function submitBallotAtomically(params: {
       };
     }
 
+    // Verify live public round state before attributing permission-denied to a specific business cause
     if (firstCode === 'permission-denied') {
+      try {
+        const liveRoundSnap = await getDoc(roundRef);
+        if (!liveRoundSnap.exists()) {
+          return {
+            ok: false,
+            code: 'round_closed',
+            error:
+              'Không tìm thấy vòng bình chọn đang mở. Bản nháp của bạn vẫn được giữ nguyên.',
+          };
+        }
+
+        const liveRound = mapVotingRoundDoc(
+          liveRoundSnap.id,
+          project.projectId,
+          liveRoundSnap.data() as Record<string, unknown>
+        );
+
+        if (liveRound.status !== 'open') {
+          return {
+            ok: false,
+            code: 'round_closed',
+            error:
+              'Vòng bình chọn đã đóng và không còn nhận phiếu. Bản nháp của bạn vẫn được giữ nguyên.',
+          };
+        }
+
+        if (liveRound.deadlineAtMs !== null && Date.now() > liveRound.deadlineAtMs) {
+          return {
+            ok: false,
+            code: 'deadline_passed',
+            error:
+              'Vòng bình chọn đã quá thời hạn nhận phiếu trên máy chủ. Bản nháp của bạn vẫn được giữ nguyên.',
+          };
+        }
+
+        const liveActiveSet = new Set(liveRound.activeOptionIds);
+        const hasOptionOrConfigMismatch =
+          liveRound.votingMethod !== round.votingMethod ||
+          (liveActiveSet.size > 0 &&
+            (payload.selectedOptionIds.some((id) => !liveActiveSet.has(id)) ||
+              (payload.favoriteOptionId !== '' &&
+                !liveActiveSet.has(payload.favoriteOptionId)) ||
+              payload.top3Rankings.some(
+                (id) => id !== '' && !liveActiveSet.has(id)
+              ) ||
+              Object.keys(payload.logoComments).some(
+                (id) => !liveActiveSet.has(id)
+              )));
+
+        if (hasOptionOrConfigMismatch) {
+          return {
+            ok: false,
+            code: 'permission_denied',
+            error:
+              'Danh sách phương án hoặc cấu hình vòng bình chọn vừa được cập nhật. Vui lòng tải lại trang để đồng bộ và gửi lại (bản nháp của bạn vẫn được giữ nguyên).',
+          };
+        }
+
+        // Benign concurrent first-ballot race condition: another member flipped hasResponses first.
+        // Retry once as a 2-doc batch (ballot + participationStatus).
+        if (initialFlip && liveRound.hasResponses) {
+          try {
+            await runAtomicBatch(false);
+            return {
+              ok: true,
+              participationState: payload.participationState,
+              submittedAtMs: Date.now(),
+            };
+          } catch (retryError) {
+            const retryCode = getFirebaseErrorCode(retryError);
+            logBallotSubmitDiagnostic('race_retry_commit', retryError, {
+              ...diagnosticBase,
+              flipRoundHasResponses: false,
+            });
+            if (retryCode === 'unavailable' || retryCode === 'deadline-exceeded') {
+              return {
+                ok: false,
+                code: 'network',
+                error:
+                  'Không thể kết nối máy chủ để xác nhận lưu phiếu. Bản nháp của bạn vẫn được giữ nguyên — vui lòng thử gửi lại.',
+              };
+            }
+          }
+        }
+      } catch (verifyError) {
+        logBallotSubmitDiagnostic('verify_round_state', verifyError, {
+          ...diagnosticBase,
+          flipRoundHasResponses: initialFlip,
+        });
+      }
+
       return {
         ok: false,
         code: 'permission_denied',
         error:
-          'Máy chủ không chấp nhận phiếu vì vòng có thể vừa đóng, đã quá thời hạn trên máy chủ, hoặc danh sách phương án vừa thay đổi. Bản nháp của bạn vẫn được giữ nguyên.',
+          'Máy chủ từ chối quyền ghi phiếu (permission-denied). Bản nháp của bạn vẫn được giữ nguyên — vui lòng thử lại hoặc báo Quản trị viên kiểm tra Security Rules.',
       };
     }
 

@@ -497,6 +497,19 @@ export function LogoGalleryPage({
         replacedExisting: hadExisting,
       });
       setDraftWarning(null);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : 'unknown';
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[VoteLogo] Unexpected ballot submit error', {
+        code,
+        message,
+      });
+      setSubmitError(
+        'Chưa thể lưu phiếu lúc này. Bản nháp của bạn vẫn được giữ nguyên — vui lòng thử lại.'
+      );
     } finally {
       setIsSubmitting(false);
     }

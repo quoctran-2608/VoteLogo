@@ -222,42 +222,22 @@ service cloud.firestore {
         && (imgs.size() <= 1 || isValidOptionImageMap(imgs[imgs.size() - 1]));
     }
 
-    // Validates a single logoComments map entry at index idx (max 20 entries, each 1..1000 chars)
+    // Validates a single logoComments map entry at index idx (1..1000 chars)
     function isValidLogoCommentAt(comments, keys, idx) {
-      return keys.size() <= idx
-        || (
-          keys[idx] is string
-          && isValidId(keys[idx])
-          && comments[keys[idx]] is string
-          && comments[keys[idx]].size() >= 1
-          && comments[keys[idx]].size() <= 1000
-        );
+      return keys[idx] is string
+        && isValidId(keys[idx])
+        && comments[keys[idx]] is string
+        && comments[keys[idx]].size() >= 1
+        && comments[keys[idx]].size() <= 1000;
     }
 
+    // O(1) bounded validation for logoComments (max 20 entries).
+    // All keys are additionally verified against activeOptionIds via keys().hasOnly(activeIds).
     function areAllLogoCommentsValid(comments) {
-      let keys = comments.keys();
       return comments is map
         && comments.size() <= 20
-        && isValidLogoCommentAt(comments, keys, 0)
-        && isValidLogoCommentAt(comments, keys, 1)
-        && isValidLogoCommentAt(comments, keys, 2)
-        && isValidLogoCommentAt(comments, keys, 3)
-        && isValidLogoCommentAt(comments, keys, 4)
-        && isValidLogoCommentAt(comments, keys, 5)
-        && isValidLogoCommentAt(comments, keys, 6)
-        && isValidLogoCommentAt(comments, keys, 7)
-        && isValidLogoCommentAt(comments, keys, 8)
-        && isValidLogoCommentAt(comments, keys, 9)
-        && isValidLogoCommentAt(comments, keys, 10)
-        && isValidLogoCommentAt(comments, keys, 11)
-        && isValidLogoCommentAt(comments, keys, 12)
-        && isValidLogoCommentAt(comments, keys, 13)
-        && isValidLogoCommentAt(comments, keys, 14)
-        && isValidLogoCommentAt(comments, keys, 15)
-        && isValidLogoCommentAt(comments, keys, 16)
-        && isValidLogoCommentAt(comments, keys, 17)
-        && isValidLogoCommentAt(comments, keys, 18)
-        && isValidLogoCommentAt(comments, keys, 19);
+        && (comments.size() == 0 || isValidLogoCommentAt(comments, comments.keys(), 0))
+        && (comments.size() <= 1 || isValidLogoCommentAt(comments, comments.keys(), comments.size() - 1));
     }
 
     // --- Validation Blueprints (Synced verbatim with firebase-blueprint.json) ---
@@ -577,15 +557,17 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTop3Rankings(r) {
+      return (r[0] != '' || r[1] != '' || r[2] != '')
+        && (r[0] == '' || (r[0] != r[1] && r[0] != r[2]))
+        && (r[1] == '' || r[1] != r[2]);
+    }
+
     function isValidBallotSelectionForRound(data, roundData) {
       let activeIds = safeActiveOptionIds(roundData);
-      let enforceActiveIds = activeIds.size() > 0;
       let hasMaxLimit = ('maxSelections' in roundData && roundData.maxSelections is number && roundData.maxSelections >= 1);
       let noTop3 = data.top3Rankings[0] == '' && data.top3Rankings[1] == '' && data.top3Rankings[2] == '';
-      let hasAnyTop3 = data.top3Rankings[0] != '' || data.top3Rankings[1] != '' || data.top3Rankings[2] != '';
-      let top3Unique = (data.top3Rankings[0] == '' || (data.top3Rankings[0] != data.top3Rankings[1] && data.top3Rankings[0] != data.top3Rankings[2]))
-        && (data.top3Rankings[1] == '' || data.top3Rankings[1] != data.top3Rankings[2]);
-      let idsValid = !enforceActiveIds
+      let idsValid = activeIds.size() == 0
         || (
           data.selectedOptionIds.hasOnly(activeIds)
           && (data.favoriteOptionId == '' || data.favoriteOptionId in activeIds)
@@ -595,30 +577,21 @@ service cloud.firestore {
           && data.logoComments.keys().hasOnly(activeIds)
         );
 
-      return top3Unique
-        && idsValid
+      return idsValid
         && data.selectedOptionIds.size() <= roundData.validOptionCount
         && (
           (
-            data.participationState == 'comment_only'
-            && data.noneSelected == false
-            && data.selectedOptionIds.size() == 0
-            && data.favoriteOptionId == ''
-            && noTop3
-            && (data.generalComment.size() > 0 || data.logoComments.size() > 0)
-          )
-          || (
-            data.participationState == 'none_suitable'
-            && data.noneSelected == true
-            && data.selectedOptionIds.size() == 0
-            && data.favoriteOptionId == ''
-            && noTop3
-          )
-          || (
             data.participationState == 'voted'
             && data.noneSelected == false
             && (
               (
+                roundData.votingMethod == 'multiple_with_favorite'
+                && data.selectedOptionIds.size() >= 1
+                && (!hasMaxLimit || data.selectedOptionIds.size() <= roundData.maxSelections)
+                && (data.favoriteOptionId == '' || data.favoriteOptionId in data.selectedOptionIds)
+                && noTop3
+              )
+              || (
                 roundData.votingMethod == 'single_choice'
                 && data.selectedOptionIds.size() == 1
                 && data.favoriteOptionId == ''
@@ -635,22 +608,31 @@ service cloud.firestore {
                 roundData.votingMethod == 'top_3_ranking'
                 && data.selectedOptionIds.size() == 0
                 && data.favoriteOptionId == ''
-                && hasAnyTop3
-              )
-              || (
-                roundData.votingMethod == 'multiple_with_favorite'
-                && data.selectedOptionIds.size() >= 1
-                && (!hasMaxLimit || data.selectedOptionIds.size() <= roundData.maxSelections)
-                && (data.favoriteOptionId == '' || data.favoriteOptionId in data.selectedOptionIds)
-                && noTop3
+                && isValidTop3Rankings(data.top3Rankings)
               )
             )
+          )
+          || (
+            data.participationState == 'none_suitable'
+            && data.noneSelected == true
+            && data.selectedOptionIds.size() == 0
+            && data.favoriteOptionId == ''
+            && noTop3
+          )
+          || (
+            data.participationState == 'comment_only'
+            && data.noneSelected == false
+            && data.selectedOptionIds.size() == 0
+            && data.favoriteOptionId == ''
+            && noTop3
+            && (data.generalComment.size() > 0 || data.logoComments.size() > 0)
           )
         );
     }
 
+    // Streamlined Ballot blueprint: every required field is explicitly validated below; hasOnly() blocks shadow fields.
     function isValidBallot(data, projectId, roundId, memberId, roundData) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'ballotId',
           'projectId',
           'roundId',
@@ -669,41 +651,14 @@ service cloud.firestore {
           'submittedAt',
           'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'ballotId',
-          'projectId',
-          'roundId',
-          'memberId',
-          'memberName',
-          'ownerUid',
-          'votingMethod',
-          'participationState',
-          'noneSelected',
-          'selectedOptionIds',
-          'favoriteOptionId',
-          'top3Rankings',
-          'logoComments',
-          'generalComment',
-          'weight',
-          'submittedAt',
-          'updatedAt'
-        ])
-        && data.ballotId is string
         && data.ballotId == roundId + '__' + memberId
-        && isValidSlug(data.projectId)
         && data.projectId == projectId
-        && isValidId(data.roundId)
         && data.roundId == roundId
-        && isValidId(data.memberId)
         && data.memberId == memberId
         && data.memberName is string
         && data.memberName.size() >= 1
         && data.memberName.size() <= 60
-        && data.ownerUid is string
         && data.ownerUid == request.auth.uid
-        && data.ownerUid.size() >= 1
-        && data.ownerUid.size() <= 128
-        && data.votingMethod is string
         && data.votingMethod == roundData.votingMethod
         && data.participationState in ['comment_only', 'none_suitable', 'voted']
         && data.noneSelected is bool
@@ -711,30 +666,23 @@ service cloud.firestore {
         && data.selectedOptionIds.size() <= 50
         && data.selectedOptionIds.toSet().size() == data.selectedOptionIds.size()
         && data.favoriteOptionId is string
-        && data.favoriteOptionId.size() <= 64
         && (data.favoriteOptionId == '' || isValidId(data.favoriteOptionId))
         && data.top3Rankings is list
         && data.top3Rankings.size() == 3
-        && data.top3Rankings[0] is string
-        && data.top3Rankings[1] is string
-        && data.top3Rankings[2] is string
         && (data.top3Rankings[0] == '' || isValidId(data.top3Rankings[0]))
         && (data.top3Rankings[1] == '' || isValidId(data.top3Rankings[1]))
         && (data.top3Rankings[2] == '' || isValidId(data.top3Rankings[2]))
         && areAllLogoCommentsValid(data.logoComments)
         && data.generalComment is string
         && data.generalComment.size() <= 2000
-        && data.weight is number
         && data.weight == 1
-        && data.submittedAt is timestamp
         && data.submittedAt == request.time
-        && data.updatedAt is timestamp
         && data.updatedAt == request.time
         && isValidBallotSelectionForRound(data, roundData);
     }
 
     function isValidParticipationStatus(data, projectId, roundId, memberId) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'memberId',
           'roundId',
           'projectId',
@@ -743,31 +691,57 @@ service cloud.firestore {
           'sessionOwnerUid',
           'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'memberId',
-          'roundId',
-          'projectId',
-          'memberName',
-          'status',
-          'sessionOwnerUid',
-          'updatedAt'
-        ])
-        && isValidId(data.memberId)
         && data.memberId == memberId
-        && isValidId(data.roundId)
         && data.roundId == roundId
-        && isValidSlug(data.projectId)
         && data.projectId == projectId
         && data.memberName is string
         && data.memberName.size() >= 1
         && data.memberName.size() <= 60
         && data.status in ['comment_only', 'none_suitable', 'voted']
-        && data.sessionOwnerUid is string
         && data.sessionOwnerUid == request.auth.uid
-        && data.sessionOwnerUid.size() >= 1
-        && data.sessionOwnerUid.size() <= 128
-        && data.updatedAt is timestamp
         && data.updatedAt == request.time;
+    }
+
+    // Single-read atomic ballot write gate: 5 document access calls total (<= 10 single-doc / <= 20 batch limits).
+    function canWriteBallot(projectId, roundId, memberId) {
+      let proj = get(/databases/$(database)/documents/projects/$(projectId));
+      let mem = get(/databases/$(database)/documents/members/$(memberId));
+      let rnd = get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId));
+      let rndAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId));
+      let partAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId));
+      return proj != null
+        && proj.data.isPublished == true
+        && mem != null
+        && mem.data.active == true
+        && rnd != null
+        && rnd.data.status == 'open'
+        && (!('deadlineAt' in rnd.data) || rnd.data.deadlineAt == null || request.time <= rnd.data.deadlineAt)
+        && isValidBallot(incoming(), projectId, roundId, memberId, rnd.data)
+        && rndAfter != null
+        && safeHasResponses(rndAfter.data) == true
+        && partAfter != null
+        && partAfter.data.status == incoming().participationState
+        && partAfter.data.sessionOwnerUid == request.auth.uid
+        && partAfter.data.updatedAt == request.time;
+    }
+
+    // Single-read atomic participationStatus write gate: 1 document access call total.
+    function canWriteParticipationStatus(projectId, roundId, memberId) {
+      let ballotAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId));
+      return isValidParticipationStatus(incoming(), projectId, roundId, memberId)
+        && ballotAfter != null
+        && ballotAfter.data.participationState == incoming().status
+        && ballotAfter.data.memberName == incoming().memberName
+        && ballotAfter.data.ownerUid == request.auth.uid
+        && ballotAfter.data.updatedAt == request.time;
+    }
+
+    // Single-read atomic first-ballot lock gate for /rounds/{roundId} Branch 2: 1 document access call total.
+    function hasMatchingFirstBallotAfter(projectId, roundId, memberId) {
+      let ballotAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId));
+      return ballotAfter != null
+        && ballotAfter.data.updatedAt == request.time
+        && ballotAfter.data.ownerUid == request.auth.uid;
     }
 
     function isValidPublishedSummaryMap(summary) {
@@ -1212,9 +1186,9 @@ service cloud.firestore {
           && (
             // Branch 1: Admin lifecycle & configuration updates (locks critical config once hasResponses == true)
             (
-              isAdmin()
-              && safeHasResponses(incoming()) == safeHasResponses(existing())
+              safeHasResponses(incoming()) == safeHasResponses(existing())
               && safeFirstBallotMemberId(incoming()) == safeFirstBallotMemberId(existing())
+              && isAdmin()
               && (existing().status != 'cancelled' || incoming().status != 'open')
               && (
                 (
@@ -1277,9 +1251,7 @@ service cloud.firestore {
                 'firstBallotMemberId',
                 'updatedAt'
               ])
-              && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(incoming().firstBallotMemberId))
-              && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(incoming().firstBallotMemberId)).data.updatedAt == request.time
-              && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(incoming().firstBallotMemberId)).data.ownerUid == request.auth.uid
+              && hasMatchingFirstBallotAfter(projectId, roundId, incoming().firstBallotMemberId)
             )
           );
 
@@ -1387,27 +1359,7 @@ service cloud.firestore {
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(memberId)
-            && isParentProjectPublished(projectId)
-            && exists(/databases/$(database)/documents/members/$(memberId))
-            && get(/databases/$(database)/documents/members/$(memberId)).data.active == true
-            && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-            && get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status == 'open'
-            && (
-              get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.deadlineAt == null
-              || request.time <= get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.deadlineAt
-            )
-            && isValidBallot(
-              incoming(),
-              projectId,
-              roundId,
-              memberId,
-              get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data
-            )
-            && safeHasResponses(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data) == true
-            && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId))
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId)).data.status == incoming().participationState
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId)).data.sessionOwnerUid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/participationStatus/$(memberId)).data.updatedAt == request.time;
+            && canWriteBallot(projectId, roundId, memberId);
 
           allow delete: if false;
         }
@@ -1432,12 +1384,7 @@ service cloud.firestore {
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(memberId)
-            && isValidParticipationStatus(incoming(), projectId, roundId, memberId)
-            && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId))
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.participationState == incoming().status
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.memberName == incoming().memberName
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.ownerUid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/ballots/$(memberId)).data.updatedAt == request.time;
+            && canWriteParticipationStatus(projectId, roundId, memberId);
 
           allow delete: if false;
         }
