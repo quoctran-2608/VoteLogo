@@ -41,13 +41,13 @@ export function AdminOverviewPage({
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="text-xs text-[#73736D]">
+          <div className="text-xs text-[#5F665D]">
             Dữ liệu trực tiếp từ Cloud Firestore
           </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
             Tổng quan
           </h1>
-          <p className="text-sm text-[#73736D]">
+          <p className="text-sm text-[#5F665D]">
             Theo dõi nhanh dự án, vòng bình chọn và danh sách thành viên trên hệ
             thống.
           </p>
@@ -63,18 +63,18 @@ export function AdminOverviewPage({
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-[#E5E2DA] bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl">
+      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-[#E2DDD0] bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl">
         {metrics.map((metric, idx) => (
           <div
             key={metric.label}
             className={[
               'p-5 sm:p-6',
-              idx % 2 === 1 ? 'border-l border-[#E5E2DA] lg:border-l-0' : '',
-              idx >= 2 ? 'border-t border-[#E5E2DA] lg:border-t-0' : '',
+              idx % 2 === 1 ? 'border-l border-[#E2DDD0] lg:border-l-0' : '',
+              idx >= 2 ? 'border-t border-[#E2DDD0] lg:border-t-0' : '',
             ].join(' ')}
           >
-            <div className="text-xs text-[#73736D]">{metric.label}</div>
-            <div className="mt-2 text-2xl sm:text-3xl font-semibold text-[#262626] tabular-nums">
+            <div className="text-xs text-[#5F665D]">{metric.label}</div>
+            <div className="mt-2 text-2xl sm:text-3xl font-semibold text-[#232924] tabular-nums">
               {loading ? '—' : metric.value}
             </div>
           </div>
@@ -84,13 +84,13 @@ export function AdminOverviewPage({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <section className="xl:col-span-7 space-y-3">
           <div className="flex items-baseline justify-between gap-4">
-            <h2 className="text-base font-semibold text-[#262626]">
+            <h2 className="text-base font-semibold text-[#232924]">
               Dự án thiết kế
             </h2>
             <button
               type="button"
               onClick={() => onNavigate({ area: 'admin', page: 'projects' })}
-              className="text-xs font-medium text-[#536B5D] hover:underline cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline cursor-pointer"
             >
               Xem tất cả
             </button>
@@ -99,7 +99,7 @@ export function AdminOverviewPage({
           {loading ? (
             <TableSkeleton rows={2} />
           ) : (
-            <Card padding="none" className="divide-y divide-[#E5E2DA]">
+            <Card padding="none" className="divide-y divide-[#E2DDD0]">
               {projects.map((project) => {
                 const coverSrc = project.coverImageUrl
                   ? getOptimizedCloudinaryUrl(project.coverImageUrl, 400)
@@ -115,7 +115,7 @@ export function AdminOverviewPage({
                   >
                     <div className="flex items-center gap-4 min-w-0">
                       {coverSrc ? (
-                        <div className="w-20 rounded-lg overflow-hidden border border-[#E5E2DA] shrink-0">
+                        <div className="w-20 rounded-lg overflow-hidden border border-[#E2DDD0] shrink-0">
                           <SpecimenImage
                             src={coverSrc}
                             alt={project.name}
@@ -124,20 +124,20 @@ export function AdminOverviewPage({
                           />
                         </div>
                       ) : (
-                        <div className="w-20 aspect-[4/3] rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] flex items-center justify-center text-[11px] text-[#73736D] shrink-0">
+                        <div className="w-20 aspect-[4/3] rounded-lg border border-[#E2DDD0] bg-[#F7F5EE] flex items-center justify-center text-[11px] text-[#5F665D] shrink-0">
                           Dự án
                         </div>
                       )}
                       <div className="min-w-0">
-                        <h3 className="text-[15px] font-semibold text-[#262626] truncate">
+                        <h3 className="text-[15px] font-semibold text-[#232924] truncate">
                           {project.name}
                         </h3>
-                        <div className="mt-1 text-xs text-[#73736D] flex flex-wrap items-center gap-1.5">
+                        <div className="mt-1 text-xs text-[#5F665D] flex flex-wrap items-center gap-1.5">
                           <span
                             className={
                               project.openRoundId
-                                ? 'font-medium text-[#536B5D]'
-                                : 'text-[#73736D]'
+                                ? 'font-medium text-[#2E6B55]'
+                                : 'text-[#5F665D]'
                             }
                           >
                             {project.openRoundId
@@ -200,13 +200,13 @@ export function AdminOverviewPage({
 
         <section className="xl:col-span-5 space-y-3">
           <div className="flex items-baseline justify-between gap-4">
-            <h2 className="text-base font-semibold text-[#262626]">
+            <h2 className="text-base font-semibold text-[#232924]">
               Thành viên trên hệ thống
             </h2>
             <button
               type="button"
               onClick={() => onNavigate({ area: 'admin', page: 'members' })}
-              className="text-xs font-medium text-[#536B5D] hover:underline cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline cursor-pointer"
             >
               Quản lý thành viên
             </button>
@@ -215,21 +215,21 @@ export function AdminOverviewPage({
           {loading ? (
             <TableSkeleton rows={4} />
           ) : (
-            <Card padding="none" className="divide-y divide-[#E5E2DA]">
+            <Card padding="none" className="divide-y divide-[#E2DDD0]">
               {members.slice(0, 6).map((member) => (
                 <div
                   key={member.memberId}
                   className="px-4 py-3.5 sm:px-5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#262626] truncate">
+                    <div className="text-sm font-medium text-[#232924] truncate">
                       {member.displayName}
                     </div>
-                    <div className="text-[11px] text-[#73736D] font-mono truncate">
+                    <div className="text-[11px] text-[#5F665D] font-mono truncate">
                       {member.memberId}
                     </div>
                   </div>
-                  <span className="text-xs text-[#73736D] whitespace-nowrap">
+                  <span className="text-xs text-[#5F665D] whitespace-nowrap">
                     {member.active
                       ? member.isPreset
                         ? 'Mặc định'

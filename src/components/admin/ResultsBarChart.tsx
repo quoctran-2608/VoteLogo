@@ -78,12 +78,12 @@ export function ResultsBarChart({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-[#262626]">
+          <h2 className="text-base font-semibold text-[#232924]">
             Biểu đồ kết quả theo phương án
           </h2>
-          <p className="text-xs text-[#73736D] leading-relaxed">
+          <p className="text-xs text-[#5F665D] leading-relaxed">
             Mẫu số tỷ lệ ủng hộ:{' '}
-            <strong className="font-semibold text-[#262626] tabular-nums">
+            <strong className="font-semibold text-[#232924] tabular-nums">
               {summary.supportDenominator} người
             </strong>{' '}
             ({summary.votedCount} đã chọn logo + {summary.noneSuitableCount}{' '}
@@ -106,7 +106,7 @@ export function ResultsBarChart({
         <div
           role="group"
           aria-label="Sắp xếp biểu đồ"
-          className="inline-flex items-center p-1 bg-[#EFECE5] rounded-lg gap-1 self-start sm:self-auto shrink-0"
+          className="inline-flex items-center p-1 bg-[#EAE6D9] rounded-lg gap-1 self-start sm:self-auto shrink-0"
         >
           <button
             type="button"
@@ -114,8 +114,8 @@ export function ResultsBarChart({
             className={[
               'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer min-h-[34px]',
               sortMode === 'primary'
-                ? 'bg-[#FFFFFF] text-[#262626]'
-                : 'text-[#73736D] hover:text-[#262626]',
+                ? 'bg-[#FFFFFF] text-[#232924]'
+                : 'text-[#5F665D] hover:text-[#232924]',
             ].join(' ')}
           >
             {votingMethod === 'top_3_ranking'
@@ -132,8 +132,8 @@ export function ResultsBarChart({
               className={[
                 'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer min-h-[34px]',
                 sortMode === 'favorite'
-                  ? 'bg-[#FFFFFF] text-[#262626]'
-                  : 'text-[#73736D] hover:text-[#262626]',
+                  ? 'bg-[#FFFFFF] text-[#232924]'
+                  : 'text-[#5F665D] hover:text-[#232924]',
               ].join(' ')}
             >
               Theo ưu tiên nhất
@@ -146,8 +146,8 @@ export function ResultsBarChart({
             className={[
               'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer min-h-[34px]',
               sortMode === 'code'
-                ? 'bg-[#FFFFFF] text-[#262626]'
-                : 'text-[#73736D] hover:text-[#262626]',
+                ? 'bg-[#FFFFFF] text-[#232924]'
+                : 'text-[#5F665D] hover:text-[#232924]',
             ].join(' ')}
           >
             Thứ tự A → Z
@@ -155,7 +155,7 @@ export function ResultsBarChart({
         </div>
       </div>
 
-      <Card padding="none" className="divide-y divide-[#E5E2DA] overflow-hidden">
+      <Card padding="none" className="divide-y divide-[#E2DDD0] overflow-hidden">
         {rows.map((row) => {
           const { option } = row;
           const thumbUrl = option.coverImageUrl
@@ -207,9 +207,9 @@ export function ResultsBarChart({
                   disabled={!onSelectOptionPreview}
                   aria-label={`Xem phóng lớn Phương án ${option.code}`}
                   className={[
-                    'w-20 sm:w-24 rounded-lg overflow-hidden border border-[#E5E2DA] shrink-0 bg-[#F7F5F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#536B5D]',
+                    'w-20 sm:w-24 rounded-lg overflow-hidden border border-[#E2DDD0] shrink-0 bg-[#F2EFE6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55]',
                     onSelectOptionPreview
-                      ? 'cursor-pointer hover:border-[#536B5D] transition-colors'
+                      ? 'cursor-pointer hover:border-[#2E6B55] transition-colors'
                       : '',
                   ].join(' ')}
                 >
@@ -227,8 +227,8 @@ export function ResultsBarChart({
                     <span
                       className={
                         isTopPrimary
-                          ? 'font-semibold text-[#536B5D]'
-                          : 'font-medium text-[#73736D]'
+                          ? 'font-semibold text-[#2E6B55]'
+                          : 'font-medium text-[#5F665D]'
                       }
                     >
                       {votingMethod === 'multiple_with_favorite'
@@ -237,21 +237,21 @@ export function ResultsBarChart({
                     </span>
                     {!option.active && (
                       <>
-                        <span aria-hidden="true" className="text-[#C8C4BA]">
+                        <span aria-hidden="true" className="text-[#C8C0AE]">
                           ·
                         </span>
-                        <span className="text-[#73736D]">Đã ẩn</span>
+                        <span className="text-[#5F665D]">Đã ẩn</span>
                       </>
                     )}
                   </div>
 
-                  <div className="text-sm sm:text-[15px] font-semibold text-[#262626] truncate">
+                  <div className="text-sm sm:text-[15px] font-semibold text-[#232924] truncate">
                     Phương án {option.code}
                     {option.conceptName ? ` — ${option.conceptName}` : ''}
                   </div>
 
                   {row.commentCount > 0 && (
-                    <div className="inline-flex items-center gap-1 text-xs text-[#73736D] tabular-nums">
+                    <div className="inline-flex items-center gap-1 text-xs text-[#5F665D] tabular-nums">
                       <MessageSquareText
                         className="w-3.5 h-3.5 shrink-0"
                         aria-hidden="true"
@@ -269,18 +269,18 @@ export function ResultsBarChart({
                   votingMethod === 'multiple_choice') && (
                   <div className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-xs sm:text-sm tabular-nums">
-                      <span className="font-semibold text-[#262626]">
+                      <span className="font-semibold text-[#232924]">
                         {row.supportCount} lượt chọn
                       </span>
-                      <span className="font-semibold text-[#536B5D]">
+                      <span className="font-semibold text-[#2E6B55]">
                         {formatPercentVi(row.supportPercent)}
                       </span>
                     </div>
-                    <div className="h-3 w-full bg-[#EFECE5] rounded-full overflow-hidden">
+                    <div className="h-3 w-full bg-[#EAE6D9] rounded-full overflow-hidden">
                       <div
                         className={[
                           'h-full rounded-full transition-all duration-300',
-                          isTopPrimary ? 'bg-[#536B5D]' : 'bg-[#7E9487]',
+                          isTopPrimary ? 'bg-[#2E6B55]' : 'bg-[#6BA18C]',
                         ].join(' ')}
                         style={{
                           width: `${
@@ -294,7 +294,7 @@ export function ResultsBarChart({
                     {maxSupportCount > 0 &&
                       row.supportCount === maxSupportCount &&
                       row.isPrimaryTied && (
-                        <div className="text-[11px] text-[#73736D]">
+                        <div className="text-[11px] text-[#5F665D]">
                           Cùng số lượt chọn cao nhất với phương án khác
                         </div>
                       )}
@@ -306,43 +306,43 @@ export function ResultsBarChart({
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
                       <div className="flex items-baseline gap-2">
-                        <span className="text-base font-semibold text-[#262626]">
+                        <span className="text-base font-semibold text-[#232924]">
                           {row.totalPoints} điểm
                         </span>
-                        <span className="text-xs text-[#73736D]">
+                        <span className="text-xs text-[#5F665D]">
                           · {row.supportCount} lượt vào Top 3 (
                           {formatPercentVi(row.supportPercent)})
                         </span>
                       </div>
-                      <div className="text-xs text-[#73736D] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <div className="text-xs text-[#5F665D] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                         <span>
                           Hạng 1 (3đ):{' '}
-                          <strong className="font-semibold text-[#262626]">
+                          <strong className="font-semibold text-[#232924]">
                             {row.rank1Count}
                           </strong>
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>
                           Hạng 2 (2đ):{' '}
-                          <strong className="font-semibold text-[#262626]">
+                          <strong className="font-semibold text-[#232924]">
                             {row.rank2Count}
                           </strong>
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>
                           Hạng 3 (1đ):{' '}
-                          <strong className="font-semibold text-[#262626]">
+                          <strong className="font-semibold text-[#232924]">
                             {row.rank3Count}
                           </strong>
                         </span>
                       </div>
                     </div>
 
-                    <div className="h-3 w-full bg-[#EFECE5] rounded-full overflow-hidden">
+                    <div className="h-3 w-full bg-[#EAE6D9] rounded-full overflow-hidden">
                       <div
                         className={[
                           'h-full rounded-full transition-all duration-300',
-                          isTopPrimary ? 'bg-[#536B5D]' : 'bg-[#7E9487]',
+                          isTopPrimary ? 'bg-[#2E6B55]' : 'bg-[#6BA18C]',
                         ].join(' ')}
                         style={{
                           width: `${
@@ -362,22 +362,22 @@ export function ResultsBarChart({
                     {/* Independent metric 1: Support */}
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs tabular-nums">
-                        <span className="text-[#262626]">
+                        <span className="text-[#232924]">
                           Lượt ủng hộ:{' '}
                           <strong className="font-semibold">
                             {row.supportCount} lượt
                           </strong>{' '}
-                          <span className="text-[#73736D]">
+                          <span className="text-[#5F665D]">
                             ({primaryRankText})
                           </span>
                         </span>
-                        <span className="font-semibold text-[#536B5D]">
+                        <span className="font-semibold text-[#2E6B55]">
                           {formatPercentVi(row.supportPercent)}
                         </span>
                       </div>
-                      <div className="h-2.5 w-full bg-[#EFECE5] rounded-full overflow-hidden">
+                      <div className="h-2.5 w-full bg-[#EAE6D9] rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-[#536B5D] rounded-full transition-all duration-300"
+                          className="h-full bg-[#2E6B55] rounded-full transition-all duration-300"
                           style={{
                             width: `${
                               row.supportCount > 0
@@ -392,9 +392,9 @@ export function ResultsBarChart({
                     {/* Independent metric 2: Favorite */}
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs tabular-nums">
-                        <span className="inline-flex items-center gap-1 text-[#262626]">
+                        <span className="inline-flex items-center gap-1 text-[#232924]">
                           <Star
-                            className="w-3.5 h-3.5 text-[#9A6B2F] shrink-0"
+                            className="w-3.5 h-3.5 text-[#8F5D14] shrink-0"
                             aria-hidden="true"
                           />
                           <span>
@@ -402,23 +402,23 @@ export function ResultsBarChart({
                             <strong className="font-semibold">
                               {row.favoriteCount} lượt
                             </strong>{' '}
-                            <span className="text-[#73736D]">
+                            <span className="text-[#5F665D]">
                               ({favoriteRankText})
                             </span>
                           </span>
                         </span>
-                        <span className="font-semibold text-[#9A6B2F]">
+                        <span className="font-semibold text-[#8F5D14]">
                           {formatPercentVi(row.favoritePercent)}
                         </span>
                       </div>
-                      <div className="h-2.5 w-full bg-[#F4EEE3] rounded-full overflow-hidden">
+                      <div className="h-2.5 w-full bg-[#FBF3E4] rounded-full overflow-hidden">
                         <div
                           className={[
                             'h-full rounded-full transition-all duration-300',
                             maxFavoriteCount > 0 &&
                             row.favoriteCount === maxFavoriteCount
-                              ? 'bg-[#9A6B2F]'
-                              : 'bg-[#C49B63]',
+                              ? 'bg-[#8F5D14]'
+                              : 'bg-[#B87D2A]',
                           ].join(' ')}
                           style={{
                             width: `${
@@ -438,31 +438,31 @@ export function ResultsBarChart({
         })}
 
         {/* Dedicated reference row for "Chưa có phương án phù hợp" */}
-        <div className="p-4 sm:p-5 bg-[#FAF9F6] flex flex-col md:flex-row md:items-center gap-4">
+        <div className="p-4 sm:p-5 bg-[#F7F5EE] flex flex-col md:flex-row md:items-center gap-4">
           <div className="md:w-[270px] lg:w-[300px] shrink-0 space-y-0.5">
-            <div className="text-xs text-[#73736D]">
+            <div className="text-xs text-[#5F665D]">
               Xác nhận không chọn logo
             </div>
-            <div className="text-sm font-semibold text-[#262626]">
+            <div className="text-sm font-semibold text-[#232924]">
               Chưa có phương án phù hợp
             </div>
-            <div className="text-xs text-[#73736D]">
+            <div className="text-xs text-[#5F665D]">
               Được tính trong mẫu số tỷ lệ ủng hộ
             </div>
           </div>
 
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-baseline justify-between gap-3 text-xs sm:text-sm tabular-nums">
-              <span className="font-semibold text-[#262626]">
+              <span className="font-semibold text-[#232924]">
                 {summary.noneSuitableCount} người xác nhận
               </span>
-              <span className="font-semibold text-[#73736D]">
+              <span className="font-semibold text-[#5F665D]">
                 {formatPercentVi(summary.noneSuitablePercent)}
               </span>
             </div>
-            <div className="h-2.5 w-full bg-[#E5E2DA] rounded-full overflow-hidden">
+            <div className="h-2.5 w-full bg-[#E2DDD0] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#73736D] rounded-full transition-all duration-300"
+                className="h-full bg-[#5F665D] rounded-full transition-all duration-300"
                 style={{
                   width: `${
                     summary.noneSuitableCount > 0

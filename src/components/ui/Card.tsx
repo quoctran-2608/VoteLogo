@@ -23,9 +23,9 @@ export function Card({
   return (
     <div
       className={[
-        'bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl',
+        'bg-[#FFFDF9]/86 backdrop-blur-md border border-[#E2DDD0]/90 rounded-2xl shadow-[0_12px_32px_-16px_rgba(44,40,30,0.11)]',
         interactive
-          ? 'transition-colors duration-150 hover:border-[#CFCAC0]'
+          ? 'transition-all duration-150 hover:border-[#C8C0AE] hover:bg-[#FFFDF9]/94 hover:shadow-[0_16px_38px_-14px_rgba(44,40,30,0.15)]'
           : '',
         PADDING_CLASSES[padding],
         className,

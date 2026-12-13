@@ -588,14 +588,14 @@ export function LogoGalleryPage({
       ].join(' ')}
     >
       {/* Clean Project & Round Heading */}
-      <div className="pb-5 border-b border-[#E5E2DA] space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+      <div className="pb-5 border-b border-[#E2DDD0] space-y-2">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
           {project.name}
         </h1>
 
         {!roundLoading && openRound && (
-          <div className="text-sm text-[#73736D] flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
-            <span className="font-medium text-[#262626]">{openRound.name}</span>
+          <div className="text-sm text-[#5F665D] flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
+            <span className="font-medium text-[#232924]">{openRound.name}</span>
             <span aria-hidden="true">·</span>
             <span>
               {getConciseMethodHint(
@@ -609,7 +609,7 @@ export function LogoGalleryPage({
                 <span
                   className={[
                     'inline-flex items-center gap-1',
-                    isDeadlinePassed ? 'text-[#9B3B2E] font-medium' : '',
+                    isDeadlinePassed ? 'text-[#A63429] font-medium' : '',
                   ].join(' ')}
                 >
                   <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -622,7 +622,7 @@ export function LogoGalleryPage({
             {selectedMember && !participationLoading && hasExistingBallot && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-medium text-[#536B5D]">
+                <span className="font-medium text-[#2E6B55]">
                   {PARTICIPATION_STATUS_LABELS[currentServerStatus]}
                 </span>
               </>
@@ -631,7 +631,7 @@ export function LogoGalleryPage({
         )}
 
         {openRound?.instructions && (
-          <p className="text-sm text-[#73736D] leading-relaxed pt-1 whitespace-pre-line max-w-3xl">
+          <p className="text-sm text-[#5F665D] leading-relaxed pt-1 whitespace-pre-line max-w-3xl">
             {openRound.instructions}
           </p>
         )}
@@ -641,7 +641,7 @@ export function LogoGalleryPage({
             <button
               type="button"
               onClick={handleRestoreOwnSubmittedBallot}
-              className="text-xs font-medium text-[#536B5D] hover:underline cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline cursor-pointer"
             >
               Khôi phục phiếu đã gửi
             </button>
@@ -653,11 +653,11 @@ export function LogoGalleryPage({
       {confirmedBanner && (
         <div
           role="status"
-          className="rounded-xl border border-[#536B5D]/40 bg-[#EEF2EF] px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#262626]"
+          className="rounded-2xl border border-[#B3DBC7] bg-[#EAF5EF]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#174E39] shadow-[0_8px_24px_-14px_rgba(31,110,80,0.22)]"
         >
           <div className="flex items-center gap-2.5">
             <CheckCircle2
-              className="w-4 h-4 text-[#536B5D] shrink-0"
+              className="w-4 h-4 text-[#1F6E50] shrink-0"
               aria-hidden="true"
             />
             <span>
@@ -670,7 +670,7 @@ export function LogoGalleryPage({
           <button
             type="button"
             onClick={() => setConfirmedBanner(null)}
-            className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 cursor-pointer"
+            className="text-xs font-medium text-[#1F6E50] hover:underline shrink-0 cursor-pointer"
           >
             Đóng
           </button>
@@ -685,10 +685,10 @@ export function LogoGalleryPage({
         participationStatus && (
           <div
             role="alert"
-            className="rounded-xl border border-[#C9A86A]/70 bg-[#FAF3E6] px-4 py-3 flex items-start gap-2.5 text-sm text-[#5C3D0E]"
+            className="rounded-2xl border border-[#E8CFA1] bg-[#FBF3E4]/95 backdrop-blur-md px-4 py-3 flex items-start gap-2.5 text-sm text-[#633F0D]"
           >
             <AlertTriangle
-              className="w-4 h-4 text-[#8A6220] shrink-0 mt-0.5"
+              className="w-4 h-4 text-[#8F5D14] shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <p className="leading-relaxed">
@@ -703,7 +703,7 @@ export function LogoGalleryPage({
       {openRound && isDeadlinePassed && (
         <div
           role="alert"
-          className="rounded-xl border border-[#9B3B2E]/35 bg-[#FDF5F4] px-4 py-3 flex items-center gap-2.5 text-sm text-[#7F291E]"
+          className="rounded-2xl border border-[#F0C6C2] bg-[#FDF2F1]/95 backdrop-blur-md px-4 py-3 flex items-center gap-2.5 text-sm text-[#7F241C]"
         >
           <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
@@ -717,13 +717,13 @@ export function LogoGalleryPage({
       {draftWarning && (
         <div
           role="alert"
-          className="rounded-xl border border-[#C9A86A]/70 bg-[#FAF3E6] px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#5C3D0E]"
+          className="rounded-2xl border border-[#E8CFA1] bg-[#FBF3E4]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#633F0D]"
         >
           <span>{draftWarning}</span>
           <button
             type="button"
             onClick={() => setDraftWarning(null)}
-            className="text-xs font-semibold text-[#7A5214] hover:underline shrink-0 cursor-pointer"
+            className="text-xs font-semibold text-[#6E460E] hover:underline shrink-0 cursor-pointer"
           >
             Đóng
           </button>
@@ -733,7 +733,7 @@ export function LogoGalleryPage({
       {optionsError && (
         <div
           role="alert"
-          className="rounded-xl border border-[#9B3B2E]/35 bg-[#FDF5F4] px-4 py-3 text-sm text-[#7F291E]"
+          className="rounded-2xl border border-[#F0C6C2] bg-[#FDF2F1]/95 backdrop-blur-md px-4 py-3 text-sm text-[#7F241C]"
         >
           {optionsError}
         </div>
@@ -793,25 +793,25 @@ export function LogoGalleryPage({
             onClick={handleToggleNoneSuitable}
             aria-pressed={draft.noneSelected}
             className={[
-              'w-full min-h-[52px] px-5 rounded-xl text-[15px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors border disabled:opacity-50 disabled:cursor-not-allowed',
+              'w-full min-h-[52px] px-5 rounded-2xl text-[15px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-all border disabled:opacity-50 disabled:cursor-not-allowed',
               draft.noneSelected
-                ? 'bg-[#536B5D] text-[#FFFFFF] border-[#536B5D] hover:bg-[#44594D]'
-                : 'bg-[#FFFFFF] text-[#262626] border-[#E5E2DA] hover:border-[#536B5D]',
+                ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55] shadow-[0_8px_22px_-8px_rgba(46,107,85,0.5)] hover:bg-[#225341]'
+                : 'bg-[#FFFDF9]/86 backdrop-blur-md text-[#232924] border-[#E2DDD0] shadow-[0_8px_24px_-16px_rgba(44,40,30,0.12)] hover:border-[#2E6B55] hover:bg-[#FFFFFF]',
             ].join(' ')}
           >
             {draft.noneSelected ? (
               <Check className="w-5 h-5" aria-hidden="true" />
             ) : (
-              <Slash className="w-4 h-4 text-[#73736D]" aria-hidden="true" />
+              <Slash className="w-4 h-4 text-[#5F665D]" aria-hidden="true" />
             )}
             <span>Chưa có phương án phù hợp</span>
           </button>
 
           {/* General Round Comment */}
-          <Card padding="md" className="bg-[#FFFFFF] space-y-2.5">
+          <Card padding="md" className="space-y-2.5">
             <label
               htmlFor="round-general-comment"
-              className="block text-sm font-semibold text-[#262626]"
+              className="block text-sm font-semibold text-[#232924]"
             >
               Góp ý chung
             </label>
@@ -826,11 +826,11 @@ export function LogoGalleryPage({
                 handleChangeGeneralComment(event.target.value)
               }
               placeholder="Nhập góp ý chung (không bắt buộc)..."
-              className="w-full rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-4 py-3 text-[15px] text-[#262626] placeholder:text-[#9A9890] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15 disabled:opacity-60 resize-y"
+              className="w-full rounded-xl bg-[#F7F5EE] border border-[#E2DDD0] px-4 py-3 text-[15px] text-[#232924] placeholder:text-[#8C9187] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15 disabled:opacity-60 resize-y"
             />
 
             {draft.generalComment.length > 0 && (
-              <div className="flex items-center justify-between text-xs text-[#73736D] tabular-nums">
+              <div className="flex items-center justify-between text-xs text-[#5F665D] tabular-nums">
                 <span>
                   {draft.generalComment.length}/{GENERAL_COMMENT_MAX}
                 </span>
@@ -838,7 +838,7 @@ export function LogoGalleryPage({
                   <button
                     type="button"
                     onClick={() => handleChangeGeneralComment('')}
-                    className="font-medium text-[#73736D] hover:text-[#262626] hover:underline cursor-pointer"
+                    className="font-medium text-[#5F665D] hover:text-[#232924] hover:underline cursor-pointer"
                   >
                     Xóa
                   </button>
@@ -854,10 +854,10 @@ export function LogoGalleryPage({
         <div
           role="region"
           aria-label="Gửi phiếu bình chọn"
-          className="fixed bottom-0 left-0 right-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-t border-[#E5E2DA]"
+          className="fixed bottom-0 left-0 right-0 z-30 bg-[#FFFDF9]/90 backdrop-blur-xl border-t border-[#E2DDD0] shadow-[0_-10px_28px_-14px_rgba(44,40,30,0.16)]"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-            <span className="text-sm font-medium text-[#262626] tabular-nums truncate">
+            <span className="text-sm font-medium text-[#232924] tabular-nums truncate">
               {stickySummaryText}
             </span>
 
@@ -980,7 +980,7 @@ export function LogoGalleryPage({
             {hasExistingBallot && (
               <div
                 role="alert"
-                className="rounded-lg border border-[#C9A86A] bg-[#FAF3E6] px-3.5 py-2.5 flex items-start gap-2 text-xs sm:text-sm text-[#5C3D0E]"
+                className="rounded-xl border border-[#E8CFA1] bg-[#FBF3E4] px-3.5 py-2.5 flex items-start gap-2 text-xs sm:text-sm text-[#633F0D]"
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
@@ -992,11 +992,11 @@ export function LogoGalleryPage({
 
             {/* Selections Summary */}
             {derivedState === 'none_suitable' ? (
-              <div className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-4 py-3 text-sm font-medium text-[#262626]">
+              <div className="rounded-lg border border-[#E2DDD0] bg-[#F7F5EE] px-4 py-3 text-sm font-medium text-[#232924]">
                 Chưa có phương án phù hợp
               </div>
             ) : derivedState === 'comment_only' ? (
-              <div className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-4 py-3 text-sm font-medium text-[#262626]">
+              <div className="rounded-lg border border-[#E2DDD0] bg-[#F7F5EE] px-4 py-3 text-sm font-medium text-[#232924]">
                 Chỉ góp ý (chưa chọn logo)
               </div>
             ) : openRound.votingMethod === 'top_3_ranking' ? (
@@ -1007,12 +1007,12 @@ export function LogoGalleryPage({
                   return (
                     <div
                       key={idx}
-                      className="rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] p-2.5 flex items-center gap-3"
+                      className="rounded-lg border border-[#E2DDD0] bg-[#FFFFFF] p-2.5 flex items-center gap-3"
                     >
-                      <span className="text-xs font-semibold text-[#536B5D] w-16 shrink-0 tabular-nums">
+                      <span className="text-xs font-semibold text-[#2E6B55] w-16 shrink-0 tabular-nums">
                         Hạng {idx + 1} ({TOP3_POINTS[idx]}đ)
                       </span>
-                      <div className="w-11 h-9 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 flex items-center justify-center shrink-0">
+                      <div className="w-11 h-9 rounded border border-[#E2DDD0] bg-[#F7F5EE] p-1 flex items-center justify-center shrink-0">
                         <img
                           src={getCloudinaryThumbnailUrl(
                             opt.coverImageUrl,
@@ -1022,7 +1022,7 @@ export function LogoGalleryPage({
                           className="max-w-full max-h-full object-contain"
                         />
                       </div>
-                      <span className="text-sm font-medium text-[#262626] truncate">
+                      <span className="text-sm font-medium text-[#232924] truncate">
                         Phương án {opt.code}
                         {opt.conceptName ? ` — ${opt.conceptName}` : ''}
                       </span>
@@ -1041,10 +1041,10 @@ export function LogoGalleryPage({
                   return (
                     <div
                       key={optId}
-                      className="rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] p-2.5 flex items-center justify-between gap-3"
+                      className="rounded-lg border border-[#E2DDD0] bg-[#FFFFFF] p-2.5 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-9 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 flex items-center justify-center shrink-0">
+                        <div className="w-11 h-9 rounded border border-[#E2DDD0] bg-[#F7F5EE] p-1 flex items-center justify-center shrink-0">
                           <img
                             src={getCloudinaryThumbnailUrl(
                               opt.coverImageUrl,
@@ -1054,14 +1054,14 @@ export function LogoGalleryPage({
                             className="max-w-full max-h-full object-contain"
                           />
                         </div>
-                        <span className="text-sm font-medium text-[#262626] truncate">
+                        <span className="text-sm font-medium text-[#232924] truncate">
                           Phương án {opt.code}
                           {opt.conceptName ? ` — ${opt.conceptName}` : ''}
                         </span>
                       </div>
 
                       {isFav && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#7A5214] shrink-0">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6E460E] shrink-0">
                           <Star className="w-3.5 h-3.5" fill="currentColor" />
                           Ưu tiên nhất
                         </span>
@@ -1074,8 +1074,8 @@ export function LogoGalleryPage({
 
             {/* Per-Logo Comments */}
             {Object.keys(trimmedLogoComments).length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-[#E5E2DA]">
-                <div className="text-xs font-medium text-[#73736D]">
+              <div className="space-y-2 pt-2 border-t border-[#E2DDD0]">
+                <div className="text-xs font-medium text-[#5F665D]">
                   Góp ý theo logo
                 </div>
                 <div className="space-y-2 max-h-44 overflow-y-auto">
@@ -1084,12 +1084,12 @@ export function LogoGalleryPage({
                     return (
                       <div
                         key={optId}
-                        className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3 py-2 space-y-0.5"
+                        className="rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3 py-2 space-y-0.5"
                       >
-                        <div className="text-xs font-semibold text-[#536B5D]">
+                        <div className="text-xs font-semibold text-[#2E6B55]">
                           Phương án {opt?.code ?? optId}
                         </div>
-                        <p className="text-xs text-[#262626] whitespace-pre-line leading-relaxed">
+                        <p className="text-xs text-[#232924] whitespace-pre-line leading-relaxed">
                           {text}
                         </p>
                       </div>
@@ -1101,11 +1101,11 @@ export function LogoGalleryPage({
 
             {/* General Comment */}
             {trimmedGeneralComment && (
-              <div className="space-y-1 pt-2 border-t border-[#E5E2DA]">
-                <div className="text-xs font-medium text-[#73736D]">
+              <div className="space-y-1 pt-2 border-t border-[#E2DDD0]">
+                <div className="text-xs font-medium text-[#5F665D]">
                   Góp ý chung
                 </div>
-                <p className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3 py-2 text-xs text-[#262626] whitespace-pre-line leading-relaxed">
+                <p className="rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3 py-2 text-xs text-[#232924] whitespace-pre-line leading-relaxed">
                   {trimmedGeneralComment}
                 </p>
               </div>
@@ -1115,7 +1115,7 @@ export function LogoGalleryPage({
             {submitError && (
               <div
                 role="alert"
-                className="rounded-lg border border-[#9B3B2E]/40 bg-[#FDF5F4] px-3.5 py-2.5 text-xs text-[#7F291E] leading-relaxed"
+                className="rounded-xl border border-[#F0C6C2] bg-[#FDF2F1] px-3.5 py-2.5 text-xs text-[#7F241C] leading-relaxed"
               >
                 {submitError}
               </div>

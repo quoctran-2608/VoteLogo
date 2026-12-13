@@ -111,13 +111,13 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-12">
         <Card padding="lg" className="space-y-4">
-          <h1 className="text-xl font-semibold text-[#262626]">
+          <h1 className="text-xl font-semibold text-[#232924]">
             Cần bật Anonymous Authentication
           </h1>
-          <p className="text-sm text-[#73736D] leading-relaxed">
+          <p className="text-sm text-[#5F665D] leading-relaxed">
             Bật <strong>Anonymous</strong> trong Firebase Authentication của dự
             án{' '}
-            <code className="text-xs bg-[#FAF9F6] border border-[#E5E2DA] px-1.5 py-0.5 rounded">
+            <code className="text-xs bg-[#F7F5EE] border border-[#E2DDD0] px-1.5 py-0.5 rounded">
               {FIREBASE_PROJECT_ID}
             </code>
             , rồi thử kết nối lại.
@@ -127,7 +127,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
               href={providersUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium bg-[#536B5D] text-white hover:bg-[#44594D] transition-colors"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg text-sm font-medium bg-[#2E6B55] text-white hover:bg-[#225341] transition-colors"
             >
               <span>Mở Firebase</span>
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
@@ -148,7 +148,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
 
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-8 sm:py-14 space-y-6">
-      <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+      <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
         Chọn tên của mình
       </h1>
 
@@ -160,7 +160,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
             <div
               role="radiogroup"
               aria-label="Chọn tên của mình"
-              className="divide-y divide-[#E5E2DA]"
+              className="divide-y divide-[#E2DDD0]"
             >
               {members.map((member) => {
                 const isSelected = selectedChoice === member.memberId;
@@ -177,10 +177,10 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                     }}
                     className={[
                       'w-full min-h-[52px] py-3 px-3 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer rounded-lg',
-                      isSelected ? 'bg-[#EEF2EF]' : 'hover:bg-[#FAF9F6]',
+                      isSelected ? 'bg-[#EAF3EE]' : 'hover:bg-[#F7F5EE]',
                     ].join(' ')}
                   >
-                    <span className="text-[15px] font-medium text-[#262626] truncate">
+                    <span className="text-[15px] font-medium text-[#232924] truncate">
                       {member.displayName}
                     </span>
 
@@ -188,8 +188,8 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                       className={[
                         'w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors',
                         isSelected
-                          ? 'bg-[#536B5D] border-[#536B5D] text-white'
-                          : 'border-[#CFCAC0] bg-[#FFFFFF]',
+                          ? 'bg-[#2E6B55] border-[#2E6B55] text-white'
+                          : 'border-[#C8C0AE] bg-[#FFFFFF]',
                       ].join(' ')}
                       aria-hidden="true"
                     >
@@ -212,10 +212,10 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                   }}
                   className={[
                     'w-full min-h-[52px] py-3 px-3 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer rounded-lg',
-                    isOtherSelected ? 'bg-[#EEF2EF]' : 'hover:bg-[#FAF9F6]',
+                    isOtherSelected ? 'bg-[#EAF3EE]' : 'hover:bg-[#F7F5EE]',
                   ].join(' ')}
                 >
-                  <span className="inline-flex items-center gap-2 text-[15px] font-medium text-[#536B5D]">
+                  <span className="inline-flex items-center gap-2 text-[15px] font-medium text-[#2E6B55]">
                     <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Tên khác</span>
                   </span>
@@ -224,8 +224,8 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                     className={[
                       'w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors',
                       isOtherSelected
-                        ? 'bg-[#536B5D] border-[#536B5D] text-white'
-                        : 'border-[#CFCAC0] bg-[#FFFFFF]',
+                        ? 'bg-[#2E6B55] border-[#2E6B55] text-white'
+                        : 'border-[#C8C0AE] bg-[#FFFFFF]',
                     ].join(' ')}
                     aria-hidden="true"
                   >
@@ -252,7 +252,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                     {formError && (
                       <div
                         role="alert"
-                        className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3.5 py-2.5 text-xs text-[#262626] space-y-2"
+                        className="rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3.5 py-2.5 text-xs text-[#232924] space-y-2"
                       >
                         <p>{formError}</p>
                         {duplicateMember && (

@@ -49,7 +49,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-[#262626]/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-[#232924]/45 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -57,29 +57,29 @@ export function Modal({
     >
       <div
         className={[
-          'w-full bg-[#FFFFFF] border border-[#E5E2DA] rounded-t-2xl sm:rounded-xl',
+          'w-full bg-[#FFFFFF] border border-[#E2DDD0] rounded-t-2xl sm:rounded-xl',
           'max-h-[92vh] flex flex-col overflow-hidden',
           SIZE_CLASSES[size],
         ].join(' ')}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5 border-b border-[#E5E2DA]">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5 border-b border-[#E2DDD0]">
           <div className="min-w-0">
             <h2
               id="modal-title"
-              className="text-lg font-semibold text-[#262626] leading-snug"
+              className="text-lg font-semibold text-[#232924] leading-snug"
             >
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-1 text-sm text-[#73736D]">{subtitle}</p>
+              <p className="mt-1 text-sm text-[#5F665D]">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng cửa sổ"
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-lg text-[#73736D] hover:text-[#262626] hover:bg-[#FAF9F6] transition-colors cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-lg text-[#5F665D] hover:text-[#232924] hover:bg-[#F7F5EE] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -90,7 +90,7 @@ export function Modal({
         </div>
 
         {footer && (
-          <div className="px-5 py-4 sm:px-6 border-t border-[#E5E2DA] bg-[#FAF9F6]/70 flex flex-wrap items-center justify-end gap-3">
+          <div className="px-5 py-4 sm:px-6 border-t border-[#E2DDD0] bg-[#F7F5EE]/70 flex flex-wrap items-center justify-end gap-3">
             {footer}
           </div>
         )}

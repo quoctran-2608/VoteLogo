@@ -219,14 +219,14 @@ export function AdminProjectsPage({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="text-xs text-[#73736D]">
+          <div className="text-xs text-[#5F665D]">
             Dữ liệu trực tiếp từ Cloud Firestore · Bảo toàn dữ liệu lịch sử
             (lưu trữ thay vì xóa)
           </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
             Dự án &amp; Vòng bình chọn
           </h1>
-          <p className="text-sm text-[#73736D]">
+          <p className="text-sm text-[#5F665D]">
             Tạo, chỉnh sửa, lưu trữ dự án và cấu hình các vòng bình chọn độc lập
             cho từng dự án.
           </p>
@@ -246,14 +246,14 @@ export function AdminProjectsPage({
       {pageNotice && (
         <Card
           padding="sm"
-          className="text-sm text-[#262626] bg-[#EEF2EF] border-[#536B5D]/30"
+          className="text-sm text-[#232924] bg-[#EAF3EE] border-[#2E6B55]/30"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="leading-relaxed">{pageNotice}</p>
             <button
               type="button"
               onClick={() => setPageNotice(null)}
-              className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline shrink-0 cursor-pointer"
             >
               Đóng
             </button>
@@ -276,7 +276,7 @@ export function AdminProjectsPage({
         <div
           role="tablist"
           aria-label="Lọc trạng thái dự án"
-          className="inline-flex items-center p-1 bg-[#EFECE5] rounded-lg gap-1 self-start sm:self-auto overflow-x-auto max-w-full"
+          className="inline-flex items-center p-1 bg-[#EAE6D9] rounded-lg gap-1 self-start sm:self-auto overflow-x-auto max-w-full"
         >
           {(
             [
@@ -296,8 +296,8 @@ export function AdminProjectsPage({
               className={[
                 'px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors min-h-[36px]',
                 statusFilter === tab.key
-                  ? 'bg-[#FFFFFF] text-[#262626]'
-                  : 'text-[#73736D] hover:text-[#262626]',
+                  ? 'bg-[#FFFFFF] text-[#232924]'
+                  : 'text-[#5F665D] hover:text-[#232924]',
               ].join(' ')}
             >
               {tab.label}
@@ -321,7 +321,7 @@ export function AdminProjectsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#FAF9F6] border-b border-[#E5E2DA] text-xs font-medium text-[#73736D]">
+                <tr className="bg-[#F7F5EE] border-b border-[#E2DDD0] text-xs font-medium text-[#5F665D]">
                   <th className="py-3.5 px-5">Dự án</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">
                     Vòng bình chọn
@@ -332,7 +332,7 @@ export function AdminProjectsPage({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E2DA] text-sm">
+              <tbody className="divide-y divide-[#E2DDD0] text-sm">
                 {filteredProjects.map((project) => {
                   const coverSrc = project.coverImageUrl
                     ? getOptimizedCloudinaryUrl(project.coverImageUrl, 400)
@@ -346,14 +346,14 @@ export function AdminProjectsPage({
                     <tr
                       key={project.projectId}
                       className={[
-                        'hover:bg-[#FAF9F6]/70 transition-colors',
+                        'hover:bg-[#F7F5EE]/70 transition-colors',
                         isArchived ? 'opacity-75' : '',
                       ].join(' ')}
                     >
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3.5">
                           {coverSrc ? (
-                            <div className="w-16 rounded-md overflow-hidden border border-[#E5E2DA] shrink-0 hidden sm:block">
+                            <div className="w-16 rounded-md overflow-hidden border border-[#E2DDD0] shrink-0 hidden sm:block">
                               <SpecimenImage
                                 src={coverSrc}
                                 alt={project.name}
@@ -362,15 +362,15 @@ export function AdminProjectsPage({
                               />
                             </div>
                           ) : (
-                            <div className="w-16 aspect-[4/3] rounded-md border border-[#E5E2DA] bg-[#FAF9F6] hidden sm:flex items-center justify-center text-[10px] text-[#73736D] shrink-0">
+                            <div className="w-16 aspect-[4/3] rounded-md border border-[#E2DDD0] bg-[#F7F5EE] hidden sm:flex items-center justify-center text-[10px] text-[#5F665D] shrink-0">
                               Dự án
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="font-semibold text-[#262626]">
+                            <div className="font-semibold text-[#232924]">
                               {project.name}
                             </div>
-                            <div className="text-xs text-[#73736D] mt-0.5 line-clamp-1">
+                            <div className="text-xs text-[#5F665D] mt-0.5 line-clamp-1">
                               {project.subtitle || project.description || project.slug}
                             </div>
                           </div>
@@ -378,12 +378,12 @@ export function AdminProjectsPage({
                       </td>
 
                       <td className="py-4 px-4 whitespace-nowrap">
-                        <div className="text-xs font-medium text-[#262626] tabular-nums">
+                        <div className="text-xs font-medium text-[#232924] tabular-nums">
                           {project.openRoundId
                             ? `Đang mở: ${project.openRoundName || '1 vòng'}`
                             : 'Chưa có vòng mở'}
                         </div>
-                        <div className="text-[11px] text-[#73736D] mt-0.5 tabular-nums">
+                        <div className="text-[11px] text-[#5F665D] mt-0.5 tabular-nums">
                           {project.roundCount > 0
                             ? `${project.roundCount} vòng đã tạo`
                             : '0 vòng'}
@@ -395,8 +395,8 @@ export function AdminProjectsPage({
                         <span
                           className={
                             isArchived
-                              ? 'text-[#73736D]'
-                              : 'text-[#536B5D]'
+                              ? 'text-[#5F665D]'
+                              : 'text-[#2E6B55]'
                           }
                         >
                           {STATUS_LABELS[project.status]}
@@ -542,7 +542,7 @@ export function AdminProjectsPage({
           {formError && (
             <p
               role="alert"
-              className="text-xs text-[#262626] bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-3.5 py-2.5"
+              className="text-xs text-[#232924] bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-3.5 py-2.5"
             >
               {formError}
             </p>
@@ -586,7 +586,7 @@ export function AdminProjectsPage({
           </>
         }
       >
-        <p className="text-sm text-[#73736D] leading-relaxed">
+        <p className="text-sm text-[#5F665D] leading-relaxed">
           {archivingProject?.status === 'archived'
             ? 'Dự án sẽ được khôi phục về trạng thái hiển thị bình thường để tiếp tục quản lý vòng bình chọn.'
             : 'Dự án sẽ được chuyển sang kho Lưu trữ và ẩn khỏi khu vực thành viên. Hệ thống không xóa dữ liệu dự án để đảm bảo không bao giờ mất lịch sử các vòng bình chọn.'}

@@ -22,7 +22,7 @@ export function SpecimenImage({
   code,
   className = '',
   aspectClassName = 'aspect-[4/3]',
-  surfaceClassName = 'bg-[#F7F5F0]',
+  surfaceClassName = 'bg-[#F2EFE6]',
   paddingClassName = 'p-3 sm:p-4',
 }: SpecimenImageProps) {
   const [hasError, setHasError] = useState(false);
@@ -36,7 +36,7 @@ export function SpecimenImage({
       <div
         className={[
           aspectClassName,
-          'w-full bg-[#F3F1EC] flex flex-col items-center justify-center gap-2 text-[#73736D] px-4 text-center',
+          'w-full bg-[#EFECE2] flex flex-col items-center justify-center gap-2 text-[#5F665D] px-4 text-center',
           className,
         ].join(' ')}
       >

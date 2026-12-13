@@ -61,7 +61,7 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
-      <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+      <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
         Dự án
       </h1>
 
@@ -114,7 +114,7 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
                         projectSlug: project.slug,
                       })
                     }
-                    className="block w-full text-left cursor-pointer border-b border-[#E5E2DA]"
+                    className="block w-full text-left cursor-pointer border-b border-[#E2DDD0]"
                     aria-label={`Mở ${project.name}`}
                   >
                     <SpecimenImage
@@ -128,11 +128,11 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
 
                 <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-6">
                   <div className="space-y-2">
-                    <h2 className="text-xl font-semibold text-[#262626]">
+                    <h2 className="text-xl font-semibold text-[#232924]">
                       {project.name}
                     </h2>
 
-                    <div className="text-sm text-[#73736D] flex flex-wrap items-center gap-2 tabular-nums">
+                    <div className="text-sm text-[#5F665D] flex flex-wrap items-center gap-2 tabular-nums">
                       {hasAccurateOptionCount && (
                         <>
                           <span>{project.logoCount} phương án</span>
@@ -142,8 +142,8 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
                       <span
                         className={
                           participation
-                            ? 'font-medium text-[#536B5D]'
-                            : 'text-[#73736D]'
+                            ? 'font-medium text-[#2E6B55]'
+                            : 'text-[#5F665D]'
                         }
                       >
                         {personalStatusLabel}
@@ -194,7 +194,7 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
         <button
           type="button"
           onClick={() => onNavigate({ area: 'admin', page: 'overview' })}
-          className="text-xs text-[#9A9890] hover:text-[#73736D] transition-colors cursor-pointer min-h-[36px] px-1"
+          className="text-xs text-[#8C9187] hover:text-[#5F665D] transition-colors cursor-pointer min-h-[36px] px-1"
         >
           Quản trị
         </button>

@@ -267,25 +267,25 @@ export function AdminPublishApprovalExportPanel({
     <div className="space-y-8">
       {/* SECTION A: RESULT PUBLISHING (3 MODES) */}
       <Card padding="lg" className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E5E2DA]">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E2DDD0]">
           <div className="space-y-1">
-            <div className="text-xs text-[#73736D]">
+            <div className="text-xs text-[#5F665D]">
               Công bố kết quả · Tách riêng dữ liệu công bố khỏi phiếu gốc
             </div>
-            <h2 className="text-lg font-semibold text-[#262626]">
+            <h2 className="text-lg font-semibold text-[#232924]">
               Chế độ công bố cho thành viên
             </h2>
-            <p className="text-sm text-[#73736D] leading-relaxed max-w-2xl">
+            <p className="text-sm text-[#5F665D] leading-relaxed max-w-2xl">
               Mặc định luôn ở chế độ Riêng tư. Chỉ sau khi đóng vòng, Quản trị
               viên mới có thể công bố bản Tổng hợp ẩn danh hoặc bản Chi tiết
               sang tập dữ liệu công bố riêng biệt.
             </p>
           </div>
 
-          <div className="text-xs text-[#73736D] sm:text-right shrink-0 space-y-1 tabular-nums">
+          <div className="text-xs text-[#5F665D] sm:text-right shrink-0 space-y-1 tabular-nums">
             <div>
               Hiện tại:{' '}
-              <strong className="font-semibold text-[#262626]">
+              <strong className="font-semibold text-[#232924]">
                 {PUBLISH_MODE_META[round.publishMode].shortLabel}
               </strong>
             </div>
@@ -296,19 +296,19 @@ export function AdminPublishApprovalExportPanel({
         </div>
 
         {!isClosed && (
-          <div className="bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-4 py-3 flex items-start gap-3 text-xs sm:text-sm text-[#73736D]">
+          <div className="bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-4 py-3 flex items-start gap-3 text-xs sm:text-sm text-[#5F665D]">
             <Lock
-              className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5"
+              className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <p className="leading-relaxed">
               Vòng này hiện ở trạng thái{' '}
-              <strong className="font-semibold text-[#262626]">
+              <strong className="font-semibold text-[#232924]">
                 {ROUND_STATUS_LABELS[round.status]}
               </strong>
               . Hệ thống và Security Rules chỉ cho phép công bố kết quả sau khi
               vòng đã chuyển sang trạng thái{' '}
-              <strong className="font-semibold text-[#262626]">Đã đóng</strong>.
+              <strong className="font-semibold text-[#232924]">Đã đóng</strong>.
               Hãy đóng vòng trong mục Dự án trước khi công bố.
             </p>
           </div>
@@ -337,8 +337,8 @@ export function AdminPublishApprovalExportPanel({
                 className={[
                   'text-left rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 min-h-[126px]',
                   isCurrent
-                    ? 'border-[#536B5D] bg-[#F4F7F5] ring-1 ring-[#536B5D]'
-                    : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#C5C1B6]',
+                    ? 'border-[#2E6B55] bg-[#EAF5EF] ring-1 ring-[#2E6B55]'
+                    : 'border-[#E2DDD0] bg-[#FFFFFF] hover:border-[#C8C0AE]',
                   isDisabled
                     ? 'opacity-55 cursor-not-allowed'
                     : 'cursor-pointer',
@@ -346,31 +346,31 @@ export function AdminPublishApprovalExportPanel({
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#262626]">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#232924]">
                       <Icon
                         className={[
                           'w-4 h-4 shrink-0',
-                          isCurrent ? 'text-[#536B5D]' : 'text-[#73736D]',
+                          isCurrent ? 'text-[#2E6B55]' : 'text-[#5F665D]',
                         ].join(' ')}
                         aria-hidden="true"
                       />
                       {meta.label}
                     </span>
                   </div>
-                  <p className="text-xs text-[#73736D] leading-relaxed">
+                  <p className="text-xs text-[#5F665D] leading-relaxed">
                     {meta.description}
                   </p>
                 </div>
 
                 <div className="text-xs font-medium">
                   {isCurrent ? (
-                    <span className="text-[#536B5D]">Đang áp dụng</span>
+                    <span className="text-[#2E6B55]">Đang áp dụng</span>
                   ) : mode === 'detailed' ? (
-                    <span className="text-[#8A6128]">
+                    <span className="text-[#8F5D14]">
                       Yêu cầu xác nhận cảnh báo
                     </span>
                   ) : (
-                    <span className="text-[#73736D]">Chọn chế độ này</span>
+                    <span className="text-[#5F665D]">Chọn chế độ này</span>
                   )}
                 </div>
               </button>
@@ -380,7 +380,7 @@ export function AdminPublishApprovalExportPanel({
 
         {isClosed && round.publishMode !== 'private' && (
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <p className="text-xs text-[#73736D]">
+            <p className="text-xs text-[#5F665D]">
               Nếu bạn vừa tải lại số liệu hoặc cập nhật tên thành viên, có thể
               đồng bộ lại bản công bố hiện tại.
             </p>
@@ -406,8 +406,8 @@ export function AdminPublishApprovalExportPanel({
             className={[
               'rounded-lg border px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm',
               publishFeedback.type === 'error'
-                ? 'bg-[#FDF4F3] border-[#EBCAC6] text-[#8F2D22]'
-                : 'bg-[#F4F7F5] border-[#C9D6CE] text-[#2D4537]',
+                ? 'bg-[#FDF2F1] border-[#F0C6C2] text-[#A63429]'
+                : 'bg-[#EAF5EF] border-[#B3DBC7] text-[#1F6E50]',
             ].join(' ')}
           >
             {publishFeedback.type === 'error' ? (
@@ -422,15 +422,15 @@ export function AdminPublishApprovalExportPanel({
 
       {/* SECTION B: DESIGN APPROVAL (MANUAL AUTHORITY DECISION) */}
       <Card padding="lg" className="space-y-5">
-        <div className="space-y-1 pb-4 border-b border-[#E5E2DA]">
-          <div className="text-xs text-[#73736D]">
+        <div className="space-y-1 pb-4 border-b border-[#E2DDD0]">
+          <div className="text-xs text-[#5F665D]">
             Ghi nhận quyết định chính thức · Không tự động chọn phương án nhiều
             phiếu nhất
           </div>
-          <h2 className="text-lg font-semibold text-[#262626]">
+          <h2 className="text-lg font-semibold text-[#232924]">
             Phê duyệt thiết kế
           </h2>
-          <p className="text-sm text-[#73736D] leading-relaxed max-w-2xl">
+          <p className="text-sm text-[#5F665D] leading-relaxed max-w-2xl">
             Kết quả bình chọn chỉ mang tính tham khảo. Quản trị viên ghi nhận
             quyết định thực tế từ người có thẩm quyền, hoặc đánh dấu chưa quyết
             định / yêu cầu chỉnh sửa.
@@ -440,7 +440,7 @@ export function AdminPublishApprovalExportPanel({
         <form onSubmit={handleSaveApproval} className="space-y-5">
           {/* Status selector */}
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-[#262626]">
+            <label className="block text-sm font-medium text-[#232924]">
               Trạng thái phê duyệt
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -454,11 +454,11 @@ export function AdminPublishApprovalExportPanel({
                     className={[
                       'px-4 py-3 rounded-lg border text-left transition-colors cursor-pointer min-h-[44px]',
                       active
-                        ? 'border-[#536B5D] bg-[#F4F7F5] text-[#262626] ring-1 ring-[#536B5D]'
-                        : 'border-[#E5E2DA] bg-[#FFFFFF] text-[#73736D] hover:border-[#C5C1B6] hover:text-[#262626]',
+                        ? 'border-[#2E6B55] bg-[#EAF5EF] text-[#232924] ring-1 ring-[#2E6B55]'
+                        : 'border-[#E2DDD0] bg-[#FFFFFF] text-[#5F665D] hover:border-[#C8C0AE] hover:text-[#232924]',
                     ].join(' ')}
                   >
-                    <div className="text-sm font-semibold text-[#262626]">
+                    <div className="text-sm font-semibold text-[#232924]">
                       {APPROVAL_STATUS_META[st].label}
                     </div>
                   </button>
@@ -531,9 +531,9 @@ export function AdminPublishApprovalExportPanel({
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="text-xs text-[#73736D] inline-flex items-center gap-1.5">
+            <span className="text-xs text-[#5F665D] inline-flex items-center gap-1.5">
               <ShieldCheck
-                className="w-4 h-4 text-[#536B5D] shrink-0"
+                className="w-4 h-4 text-[#2E6B55] shrink-0"
                 aria-hidden="true"
               />
               Quyết định phê duyệt được lưu cùng vòng bình chọn và xuất đầy đủ
@@ -556,8 +556,8 @@ export function AdminPublishApprovalExportPanel({
               className={[
                 'rounded-lg border px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm',
                 approvalFeedback.type === 'error'
-                  ? 'bg-[#FDF4F3] border-[#EBCAC6] text-[#8F2D22]'
-                  : 'bg-[#F4F7F5] border-[#C9D6CE] text-[#2D4537]',
+                  ? 'bg-[#FDF2F1] border-[#F0C6C2] text-[#A63429]'
+                  : 'bg-[#EAF5EF] border-[#B3DBC7] text-[#1F6E50]',
               ].join(' ')}
             >
               {approvalFeedback.type === 'error' ? (
@@ -577,13 +577,13 @@ export function AdminPublishApprovalExportPanel({
       <Card padding="lg" className="space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-xs text-[#73736D]">
+            <div className="text-xs text-[#5F665D]">
               Xuất dữ liệu theo từng vòng bình chọn
             </div>
-            <h2 className="text-lg font-semibold text-[#262626]">
+            <h2 className="text-lg font-semibold text-[#232924]">
               Xuất báo cáo CSV &amp; JSON
             </h2>
-            <p className="text-sm text-[#73736D] leading-relaxed max-w-2xl">
+            <p className="text-sm text-[#5F665D] leading-relaxed max-w-2xl">
               Bao gồm đầy đủ thành viên, lựa chọn từng logo, góp ý riêng, góp ý
               chung, bảng kết quả thống kê và quyết định phê duyệt. Tệp CSV dùng
               UTF-8 BOM (mở tiếng Việt chuẩn trên Excel) và tự động chống công
@@ -611,7 +611,7 @@ export function AdminPublishApprovalExportPanel({
           </div>
         </div>
 
-        <div className="pt-3 border-t border-[#E5E2DA] flex items-start gap-2.5 text-xs text-[#73736D]">
+        <div className="pt-3 border-t border-[#E2DDD0] flex items-start gap-2.5 text-xs text-[#5F665D]">
           <Download className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <p className="leading-relaxed">{JSON_IMAGE_STORAGE_NOTICE}</p>
         </div>
@@ -619,7 +619,7 @@ export function AdminPublishApprovalExportPanel({
         {exportNotice && (
           <div
             role="status"
-            className="rounded-lg border border-[#C9D6CE] bg-[#F4F7F5] px-4 py-2.5 text-xs text-[#2D4537] flex items-center gap-2"
+            className="rounded-lg border border-[#B3DBC7] bg-[#EAF5EF] px-4 py-2.5 text-xs text-[#1F6E50] flex items-center gap-2"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{exportNotice}</span>
@@ -639,18 +639,18 @@ export function AdminPublishApprovalExportPanel({
           }}
         >
           <div
-            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden"
+            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#E5E2DA] flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-[#E2DDD0] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle
-                  className="w-5 h-5 text-[#8A6128] shrink-0"
+                  className="w-5 h-5 text-[#8F5D14] shrink-0"
                   aria-hidden="true"
                 />
                 <h3
                   id="confirm-detailed-publish-title"
-                  className="text-base font-semibold text-[#262626]"
+                  className="text-base font-semibold text-[#232924]"
                 >
                   Cảnh báo trước khi công bố chi tiết
                 </h3>
@@ -660,13 +660,13 @@ export function AdminPublishApprovalExportPanel({
                 disabled={publishBusy}
                 onClick={() => setConfirmDetailedModalOpen(false)}
                 aria-label="Đóng hộp thoại cảnh báo"
-                className="p-1.5 text-[#73736D] hover:text-[#262626] rounded-lg cursor-pointer"
+                className="p-1.5 text-[#5F665D] hover:text-[#232924] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-3 text-sm text-[#262626] leading-relaxed">
+            <div className="p-5 space-y-3 text-sm text-[#232924] leading-relaxed">
               <p>
                 Bạn chuẩn bị công bố vòng{' '}
                 <strong>
@@ -674,17 +674,17 @@ export function AdminPublishApprovalExportPanel({
                 </strong>{' '}
                 ở chế độ <strong>Chi tiết</strong>. Khi xác nhận:
               </p>
-              <ul className="list-disc pl-5 space-y-1.5 text-[#73736D]">
+              <ul className="list-disc pl-5 space-y-1.5 text-[#5F665D]">
                 <li>
                   Mọi thành viên truy cập trang Kết quả sẽ thấy{' '}
-                  <strong className="text-[#262626]">
+                  <strong className="text-[#232924]">
                     tên của từng người tham gia
                   </strong>{' '}
                   cùng lựa chọn logo cụ thể trong ma trận bình chọn.
                 </li>
                 <li>
                   Toàn bộ{' '}
-                  <strong className="text-[#262626]">
+                  <strong className="text-[#232924]">
                     góp ý riêng từng logo và góp ý chung
                   </strong>{' '}
                   của mọi thành viên sẽ được hiển thị công khai trong nhóm.
@@ -692,17 +692,17 @@ export function AdminPublishApprovalExportPanel({
                 <li>
                   Nếu chỉ muốn chia sẻ số phiếu, tỷ lệ, điểm và thứ hạng mà vẫn
                   giữ kín danh tính &amp; góp ý, hãy chọn chế độ{' '}
-                  <strong className="text-[#262626]">Tổng hợp (ẩn danh)</strong>
+                  <strong className="text-[#232924]">Tổng hợp (ẩn danh)</strong>
                   .
                 </li>
               </ul>
-              <p className="text-xs text-[#73736D] pt-1">
+              <p className="text-xs text-[#5F665D] pt-1">
                 Bạn có thể chuyển về chế độ Tổng hợp hoặc Riêng tư bất cứ lúc
                 nào — bản công bố chi tiết sẽ được gỡ bỏ ngay lập tức.
               </p>
             </div>
 
-            <div className="px-5 py-4 border-t border-[#E5E2DA] bg-[#FAF9F6] flex flex-wrap items-center justify-end gap-2.5">
+            <div className="px-5 py-4 border-t border-[#E2DDD0] bg-[#F7F5EE] flex flex-wrap items-center justify-end gap-2.5">
               <Button
                 variant="secondary"
                 size="md"

@@ -19,7 +19,7 @@ export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
     Boolean(selectedMember) && currentRoute.page !== 'select-name';
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E5E2DA]">
+    <header className="sticky top-0 z-30 bg-[#FFFDF9]/80 backdrop-blur-md border-b border-[#E2DDD0]/80">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
         {/* Left: Contextual Back or Brand Title */}
         <div className="min-w-0 flex items-center">
@@ -27,7 +27,7 @@ export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
             <button
               type="button"
               onClick={() => onNavigate({ area: 'member', page: 'projects' })}
-              className="inline-flex items-center gap-2 text-sm font-medium text-[#262626] hover:text-[#536B5D] min-h-[44px] -ml-1 px-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-2 text-sm font-medium text-[#232924] hover:text-[#2E6B55] min-h-[44px] -ml-1 px-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
@@ -35,7 +35,7 @@ export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
               </span>
             </button>
           ) : (
-            <span className="text-base font-semibold tracking-tight text-[#262626] whitespace-nowrap truncate">
+            <span className="text-base font-semibold tracking-tight text-[#232924] whitespace-nowrap truncate">
               Bình chọn logo
             </span>
           )}
@@ -47,13 +47,13 @@ export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
             type="button"
             onClick={() => onNavigate({ area: 'member', page: 'select-name' })}
             aria-label={`Đổi tên thành viên (${selectedMember.displayName})`}
-            className="inline-flex items-center gap-2 min-h-[44px] px-2.5 -mr-2 rounded-lg text-sm text-[#262626] hover:bg-[#EFECE5] transition-colors cursor-pointer max-w-[65%]"
+            className="inline-flex items-center gap-2 min-h-[44px] px-3 -mr-2 rounded-xl text-sm text-[#232924] hover:bg-[#EAF3EE]/85 transition-colors cursor-pointer max-w-[65%]"
           >
-            <User className="w-4 h-4 text-[#73736D] shrink-0" aria-hidden="true" />
+            <User className="w-4 h-4 text-[#5F665D] shrink-0" aria-hidden="true" />
             <span className="font-medium truncate">
               {selectedMember.displayName}
             </span>
-            <span className="text-xs text-[#536B5D] whitespace-nowrap shrink-0">
+            <span className="text-xs font-medium text-[#2E6B55] whitespace-nowrap shrink-0">
               Đổi tên
             </span>
           </button>

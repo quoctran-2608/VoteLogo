@@ -24,7 +24,7 @@ export function Input({
       {label && (
         <label
           htmlFor={id}
-          className="block text-sm font-medium text-[#262626]"
+          className="block text-sm font-medium text-[#232924]"
         >
           {label}
         </label>
@@ -32,7 +32,7 @@ export function Input({
       <div className="relative">
         {leftIcon && (
           <span
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#73736D]"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F665D]"
             aria-hidden="true"
           >
             {leftIcon}
@@ -41,9 +41,9 @@ export function Input({
         <input
           id={id}
           className={[
-            'w-full min-h-[44px] rounded-lg bg-[#FFFFFF] border border-[#E5E2DA] text-[15px] text-[#262626]',
-            'placeholder:text-[#9A9890] transition-colors duration-150',
-            'hover:border-[#CFCAC0] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15',
+            'w-full min-h-[44px] rounded-lg bg-[#FFFFFF] border border-[#E2DDD0] text-[15px] text-[#232924]',
+            'placeholder:text-[#8C9187] transition-colors duration-150',
+            'hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15',
             leftIcon ? 'pl-10 pr-4' : 'px-4',
             className,
           ]
@@ -53,7 +53,7 @@ export function Input({
         />
       </div>
       {helperText && (
-        <p className="text-xs text-[#73736D]">{helperText}</p>
+        <p className="text-xs text-[#5F665D]">{helperText}</p>
       )}
     </div>
   );
@@ -77,7 +77,7 @@ export function Textarea({
       {label && (
         <label
           htmlFor={id}
-          className="block text-sm font-medium text-[#262626]"
+          className="block text-sm font-medium text-[#232924]"
         >
           {label}
         </label>
@@ -86,9 +86,9 @@ export function Textarea({
         id={id}
         rows={rows}
         className={[
-          'w-full rounded-lg bg-[#FFFFFF] border border-[#E5E2DA] px-4 py-3 text-[15px] text-[#262626]',
-          'placeholder:text-[#9A9890] transition-colors duration-150 resize-y',
-          'hover:border-[#CFCAC0] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15',
+          'w-full rounded-lg bg-[#FFFFFF] border border-[#E2DDD0] px-4 py-3 text-[15px] text-[#232924]',
+          'placeholder:text-[#8C9187] transition-colors duration-150 resize-y',
+          'hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15',
           className,
         ]
           .filter(Boolean)
@@ -96,7 +96,7 @@ export function Textarea({
         {...rest}
       />
       {helperText && (
-        <p className="text-xs text-[#73736D]">{helperText}</p>
+        <p className="text-xs text-[#5F665D]">{helperText}</p>
       )}
     </div>
   );
@@ -121,7 +121,7 @@ export function Select({
       {label && (
         <label
           htmlFor={id}
-          className="block text-sm font-medium text-[#262626]"
+          className="block text-sm font-medium text-[#232924]"
         >
           {label}
         </label>
@@ -129,9 +129,9 @@ export function Select({
       <select
         id={id}
         className={[
-          'w-full min-h-[44px] rounded-lg bg-[#FFFFFF] border border-[#E5E2DA] px-4 text-[15px] text-[#262626]',
+          'w-full min-h-[44px] rounded-lg bg-[#FFFFFF] border border-[#E2DDD0] px-4 text-[15px] text-[#232924]',
           'transition-colors duration-150 cursor-pointer',
-          'hover:border-[#CFCAC0] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15',
+          'hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15',
           className,
         ]
           .filter(Boolean)
@@ -141,7 +141,7 @@ export function Select({
         {children}
       </select>
       {helperText && (
-        <p className="text-xs text-[#73736D]">{helperText}</p>
+        <p className="text-xs text-[#5F665D]">{helperText}</p>
       )}
     </div>
   );

@@ -81,19 +81,19 @@ export function LogoOptionCard({
   return (
     <article
       className={[
-        'bg-[#FFFFFF] rounded-xl border transition-all duration-150 overflow-hidden flex flex-col',
+        'bg-[#FFFDF9]/92 backdrop-blur-md rounded-2xl border transition-all duration-150 overflow-hidden flex flex-col',
         isHighlighted
-          ? 'border-[#536B5D] ring-2 ring-[#536B5D]/20'
-          : 'border-[#E5E2DA] hover:border-[#CFCAC0]',
+          ? 'border-[#2E6B55] ring-2 ring-[#2E6B55]/20 shadow-[0_16px_38px_-14px_rgba(46,107,85,0.22)]'
+          : 'border-[#E2DDD0]/90 shadow-[0_12px_32px_-16px_rgba(44,40,30,0.12)] hover:border-[#C8C0AE] hover:shadow-[0_16px_38px_-14px_rgba(44,40,30,0.16)]',
       ].join(' ')}
     >
       {/* Equal Fair Artwork Frame (zero cropping) */}
-      <div className="relative border-b border-[#E5E2DA] bg-[#F7F5F0]">
+      <div className="relative border-b border-[#E2DDD0] bg-[#F2EFE6]">
         <button
           type="button"
           onClick={() => onOpenFullScreen(option, safePreviewIdx)}
           aria-label={`Phóng to Phương án ${option.code}`}
-          className="block w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#536B5D]"
+          className="block w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2E6B55]"
         >
           <SpecimenImage
             src={
@@ -118,7 +118,7 @@ export function LogoOptionCard({
           type="button"
           onClick={() => onOpenFullScreen(option, safePreviewIdx)}
           aria-label={`Phóng to Phương án ${option.code}`}
-          className="absolute right-3 bottom-3 min-h-[38px] px-2.5 rounded-lg bg-[#FFFFFF]/95 border border-[#E5E2DA] text-xs font-medium text-[#262626] hover:border-[#536B5D] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          className="absolute right-3 bottom-3 min-h-[38px] px-2.5 rounded-lg bg-[#FFFFFF]/95 border border-[#E2DDD0] text-xs font-medium text-[#232924] hover:border-[#2E6B55] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
         >
           <Expand className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Phóng to</span>
@@ -139,10 +139,10 @@ export function LogoOptionCard({
                   aria-label={`Ảnh ${idx + 1} — Phương án ${option.code}`}
                   aria-pressed={activeThumb}
                   className={[
-                    'w-14 h-12 min-w-[56px] min-h-[44px] rounded-lg border p-1 bg-[#FAF9F6] flex items-center justify-center shrink-0 overflow-hidden cursor-pointer transition-colors',
+                    'w-14 h-12 min-w-[56px] min-h-[44px] rounded-lg border p-1 bg-[#F7F5EE] flex items-center justify-center shrink-0 overflow-hidden cursor-pointer transition-colors',
                     activeThumb
-                      ? 'border-[#536B5D] ring-1 ring-[#536B5D]/30 bg-[#FFFFFF]'
-                      : 'border-[#E5E2DA] hover:border-[#CFCAC0]',
+                      ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]/30 bg-[#FFFFFF]'
+                      : 'border-[#E2DDD0] hover:border-[#C8C0AE]',
                   ].join(' ')}
                 >
                   <img
@@ -158,7 +158,7 @@ export function LogoOptionCard({
             })}
           </div>
           {activeImage?.caption && (
-            <p className="text-xs text-[#73736D] truncate">
+            <p className="text-xs text-[#5F665D] truncate">
               {activeImage.caption}
             </p>
           )}
@@ -168,8 +168,8 @@ export function LogoOptionCard({
       {/* Card Body */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#73736D] tabular-nums">
-            <span className="font-semibold text-[#536B5D] text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D] tabular-nums">
+            <span className="font-semibold text-[#2E6B55] text-sm">
               Phương án {option.code}
             </span>
             {option.images.length > 1 && (
@@ -181,7 +181,7 @@ export function LogoOptionCard({
             {votingMethod === 'top_3_ranking' && rankIndex !== null && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#536B5D]">
+                <span className="font-semibold text-[#2E6B55]">
                   Hạng {rankIndex + 1}
                 </span>
               </>
@@ -189,7 +189,7 @@ export function LogoOptionCard({
             {votingMethod === 'multiple_with_favorite' && isFavorite && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#8A6220]">
+                <span className="font-semibold text-[#8F5D14]">
                   Ưu tiên nhất
                 </span>
               </>
@@ -197,7 +197,7 @@ export function LogoOptionCard({
           </div>
 
           {option.conceptName && (
-            <h2 className="text-base sm:text-lg font-semibold text-[#262626] leading-snug">
+            <h2 className="text-base sm:text-lg font-semibold text-[#232924] leading-snug">
               {option.conceptName}
             </h2>
           )}
@@ -206,7 +206,7 @@ export function LogoOptionCard({
             <div className="space-y-1">
               <p
                 className={[
-                  'text-sm text-[#73736D] leading-relaxed whitespace-pre-line',
+                  'text-sm text-[#5F665D] leading-relaxed whitespace-pre-line',
                   descriptionExpanded ? '' : 'line-clamp-2',
                 ].join(' ')}
               >
@@ -216,7 +216,7 @@ export function LogoOptionCard({
                 <button
                   type="button"
                   onClick={() => setDescriptionExpanded((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#536B5D] hover:underline min-h-[32px] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#2E6B55] hover:underline min-h-[32px] cursor-pointer"
                 >
                   <span>{descriptionExpanded ? 'Thu gọn' : 'Xem thêm'}</span>
                   {descriptionExpanded ? (
@@ -231,7 +231,7 @@ export function LogoOptionCard({
         </div>
 
         {/* Selection & Per-Logo Comment Controls */}
-        <div className="pt-3.5 border-t border-[#E5E2DA] space-y-2">
+        <div className="pt-3.5 border-t border-[#E2DDD0] space-y-2">
           {votingMethod === 'top_3_ranking' ? (
             <div
               className="grid grid-cols-3 gap-2"
@@ -250,8 +250,8 @@ export function LogoOptionCard({
                     className={[
                       'min-h-[48px] px-2 py-2 rounded-lg border text-center flex flex-col items-center justify-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
                       active
-                        ? 'bg-[#536B5D] text-[#FFFFFF] border-[#536B5D]'
-                        : 'bg-[#FAF9F6] text-[#262626] border-[#E5E2DA] hover:border-[#536B5D]/60 hover:bg-[#EEF2EF]/60',
+                        ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55]'
+                        : 'bg-[#F7F5EE] text-[#232924] border-[#E2DDD0] hover:border-[#2E6B55]/60 hover:bg-[#EAF3EE]/60',
                     ].join(' ')}
                   >
                     <span className="text-sm font-semibold leading-tight">
@@ -260,7 +260,7 @@ export function LogoOptionCard({
                     <span
                       className={[
                         'text-[11px] tabular-nums mt-0.5',
-                        active ? 'text-white/90' : 'text-[#73736D]',
+                        active ? 'text-white/90' : 'text-[#5F665D]',
                       ].join(' ')}
                     >
                       {TOP3_POINTS[rIdx]}đ
@@ -279,8 +279,8 @@ export function LogoOptionCard({
                 className={[
                   'w-full min-h-[48px] px-4 rounded-lg text-[15px] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border disabled:opacity-50 disabled:cursor-not-allowed',
                   isSelected
-                    ? 'bg-[#536B5D] text-[#FFFFFF] border-[#536B5D] hover:bg-[#44594D]'
-                    : 'bg-[#FFFFFF] text-[#262626] border-[#D5D1C7] hover:bg-[#FAF9F6] hover:border-[#536B5D]',
+                    ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55] hover:bg-[#225341]'
+                    : 'bg-[#FFFFFF] text-[#232924] border-[#D2CAB9] hover:bg-[#F7F5EE] hover:border-[#2E6B55]',
                 ].join(' ')}
               >
                 {isSelected && <Check className="w-5 h-5 shrink-0" />}
@@ -296,8 +296,8 @@ export function LogoOptionCard({
                   className={[
                     'w-full min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer border disabled:opacity-50 disabled:cursor-not-allowed',
                     isFavorite
-                      ? 'bg-[#FAF3E6] text-[#7A5214] border-[#C9A86A]'
-                      : 'bg-[#FAF9F6] text-[#73736D] border-[#E5E2DA] hover:text-[#262626] hover:border-[#CFCAC0]',
+                      ? 'bg-[#FBF3E4] text-[#6E460E] border-[#B87D2A]'
+                      : 'bg-[#F7F5EE] text-[#5F665D] border-[#E2DDD0] hover:text-[#232924] hover:border-[#C8C0AE]',
                   ].join(' ')}
                 >
                   <Star
@@ -321,8 +321,8 @@ export function LogoOptionCard({
               className={[
                 'w-full min-h-[44px] px-3.5 rounded-lg text-sm font-medium inline-flex items-center justify-between gap-2 transition-colors cursor-pointer border',
                 hasComment
-                  ? 'bg-[#EEF2EF]/80 text-[#3B4F43] border-[#536B5D]/35'
-                  : 'bg-[#FAF9F6] text-[#73736D] border-[#E5E2DA] hover:text-[#262626] hover:border-[#CFCAC0]',
+                  ? 'bg-[#EAF3EE]/80 text-[#1D4A3A] border-[#2E6B55]/35'
+                  : 'bg-[#F7F5EE] text-[#5F665D] border-[#E2DDD0] hover:text-[#232924] hover:border-[#C8C0AE]',
               ].join(' ')}
             >
               <span className="inline-flex items-center gap-2">
@@ -354,10 +354,10 @@ export function LogoOptionCard({
                     onChangeComment(option.optionId, event.target.value)
                   }
                   placeholder="Nhập góp ý cho phương án này..."
-                  className="w-full rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3.5 py-2.5 text-sm text-[#262626] placeholder:text-[#9A9890] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15 disabled:opacity-60 resize-y"
+                  className="w-full rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3.5 py-2.5 text-sm text-[#232924] placeholder:text-[#8C9187] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15 disabled:opacity-60 resize-y"
                 />
                 {commentValue.length > 0 && (
-                  <div className="flex items-center justify-between text-xs text-[#73736D] tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-[#5F665D] tabular-nums">
                     <span>
                       {commentValue.length}/{LOGO_COMMENT_MAX}
                     </span>
@@ -365,7 +365,7 @@ export function LogoOptionCard({
                       <button
                         type="button"
                         onClick={() => onChangeComment(option.optionId, '')}
-                        className="font-medium text-[#73736D] hover:text-[#262626] hover:underline cursor-pointer"
+                        className="font-medium text-[#5F665D] hover:text-[#232924] hover:underline cursor-pointer"
                       >
                         Xóa
                       </button>

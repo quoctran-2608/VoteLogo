@@ -124,7 +124,7 @@ export function FullScreenImageViewer({
               className={[
                 'px-3 min-h-[38px] rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors',
                 backdropTone === 'light'
-                  ? 'bg-[#FFFFFF] text-[#262626]'
+                  ? 'bg-[#FFFFFF] text-[#232924]'
                   : 'text-white/80 hover:text-white',
               ].join(' ')}
             >
@@ -136,7 +136,7 @@ export function FullScreenImageViewer({
               className={[
                 'px-3 min-h-[38px] rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors',
                 backdropTone === 'dark'
-                  ? 'bg-[#FFFFFF] text-[#262626]'
+                  ? 'bg-[#FFFFFF] text-[#232924]'
                   : 'text-white/80 hover:text-white',
               ].join(' ')}
             >
@@ -160,7 +160,7 @@ export function FullScreenImageViewer({
       <div
         className={[
           'flex-1 min-h-0 relative flex items-center justify-center p-4 sm:p-8 transition-colors',
-          backdropTone === 'light' ? 'bg-[#FAF9F6]' : 'bg-[#1D1D1B]',
+          backdropTone === 'light' ? 'bg-[#F7F5EE]' : 'bg-[#1A1E1B]',
         ].join(' ')}
       >
         {hasMultiple && (
@@ -168,7 +168,7 @@ export function FullScreenImageViewer({
             type="button"
             onClick={handlePrev}
             aria-label="Ảnh trước"
-            className="absolute left-3 sm:left-5 z-10 w-12 h-12 rounded-full bg-[#262626]/80 hover:bg-[#262626] text-white flex items-center justify-center cursor-pointer transition-colors"
+            className="absolute left-3 sm:left-5 z-10 w-12 h-12 rounded-full bg-[#232924]/80 hover:bg-[#232924] text-white flex items-center justify-center cursor-pointer transition-colors"
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
@@ -189,7 +189,7 @@ export function FullScreenImageViewer({
             type="button"
             onClick={handleNext}
             aria-label="Ảnh tiếp theo"
-            className="absolute right-3 sm:right-5 z-10 w-12 h-12 rounded-full bg-[#262626]/80 hover:bg-[#262626] text-white flex items-center justify-center cursor-pointer transition-colors"
+            className="absolute right-3 sm:right-5 z-10 w-12 h-12 rounded-full bg-[#232924]/80 hover:bg-[#232924] text-white flex items-center justify-center cursor-pointer transition-colors"
           >
             <ChevronRight className="w-6 h-6" />
           </button>
@@ -255,7 +255,7 @@ export function FullScreenImageViewer({
                       className={[
                         'min-h-[44px] px-3 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors border',
                         active
-                          ? 'bg-[#536B5D] text-white border-[#7FA38D]'
+                          ? 'bg-[#2E6B55] text-white border-[#7FA38D]'
                           : 'bg-white/10 text-white hover:bg-white/20 border-white/15',
                       ].join(' ')}
                     >
@@ -272,8 +272,8 @@ export function FullScreenImageViewer({
                   className={[
                     'min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors',
                     isSelected
-                      ? 'bg-[#536B5D] text-white hover:bg-[#44594D]'
-                      : 'bg-[#FFFFFF] text-[#262626] hover:bg-[#EFECE5]',
+                      ? 'bg-[#2E6B55] text-white hover:bg-[#225341]'
+                      : 'bg-[#FFFFFF] text-[#232924] hover:bg-[#EAE6D9]',
                   ].join(' ')}
                 >
                   {isSelected && <Check className="w-4 h-4" />}
@@ -287,7 +287,7 @@ export function FullScreenImageViewer({
                     className={[
                       'min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors border',
                       isFavorite
-                        ? 'bg-[#8A6220] text-white border-[#C9A86A]'
+                        ? 'bg-[#8F5D14] text-white border-[#B87D2A]'
                         : 'bg-white/10 text-white hover:bg-white/20 border-white/20',
                     ].join(' ')}
                   >

@@ -18,12 +18,12 @@ export function EmptyState({
   onAction,
 }: EmptyStateProps) {
   return (
-    <div className="bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl px-6 py-14 text-center flex flex-col items-center justify-center">
-      <div className="w-12 h-12 rounded-xl bg-[#FAF9F6] border border-[#E5E2DA] flex items-center justify-center text-[#73736D]">
+    <div className="bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl px-6 py-14 text-center flex flex-col items-center justify-center">
+      <div className="w-12 h-12 rounded-xl bg-[#F7F5EE] border border-[#E2DDD0] flex items-center justify-center text-[#5F665D]">
         {icon ?? <Inbox className="w-5 h-5" aria-hidden="true" />}
       </div>
-      <h3 className="mt-4 text-base font-semibold text-[#262626]">{title}</h3>
-      <p className="mt-1.5 text-sm text-[#73736D] max-w-md leading-relaxed">
+      <h3 className="mt-4 text-base font-semibold text-[#232924]">{title}</h3>
+      <p className="mt-1.5 text-sm text-[#5F665D] max-w-md leading-relaxed">
         {description}
       </p>
       {actionLabel && onAction && (

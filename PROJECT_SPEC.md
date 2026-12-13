@@ -43,13 +43,17 @@
 - **Trình bày công bằng & Cảnh báo cốt lõi:** Tất cả thẻ phương án dùng chung khung ảnh (`aspect-[4/3]`, `object-contain`, không cắt xén/bóp méo), giữ thứ tự cố định của Admin; giữ lại ngắn gọn các cảnh báo quan trọng về quyền riêng tư, ghi đè phiếu, hết hạn và lỗi gửi dữ liệu.
 - **Tối ưu di động & người lớn tuổi:** Chữ rõ (`15px–16px`), tương phản cao, nút lựa chọn lớn (`min-h-[48px]`), luôn kèm chữ và biểu tượng (không chỉ dựa vào màu sắc).
 
-### Bảng màu chuẩn
-- **Background (Canvas):** `#FAF9F6`
-- **Surface:** `#FFFFFF`
-- **Primary text:** `#262626`
-- **Secondary text:** `#73736D`
-- **Accent:** `#536B5D` (hover: `#44594D`, soft tint: `#EEF2EF`)
-- **Border:** `#E5E2DA`
+### Bảng màu chuẩn — Thiền Vị (Trà Ngọc, Trầm Hương & Giấy Dó)
+- **Nền nhẹ thiền vị (Atmospheric Zen Backdrop):** Hình nền phong cách thủy mặc tối giản kết hợp nền giấy Dó sáng ấm, sương mờ non xanh, mặt hồ phẳng lặng và nhành trúc mảnh ở góc trên (`zen_mist_backdrop`), phủ lớp sương sáng rất nhẹ phía sau để tạo cảm giác thanh tịnh mà vẫn giữ độ đọc rõ ràng.
+- **Background (Canvas fallback):** `#F7F5EE`
+- **Surface (Thẻ & thanh điều hướng):** Kính giấy Dó mờ `rgba(255, 253, 249, 0.86–0.92)` (`backdrop-blur-md`, viền đá ấm `#E2DDD0`, bóng đổ nhẹ); riêng khung hiển thị từng logo luôn giữ nền trắng trung tính `#FFFFFF` để đánh giá đúng màu sắc thiết kế.
+- **Primary text (Mực tàu ấm):** `#232924`
+- **Secondary text (Rêu đá trầm):** `#5F665D`
+- **Primary Accent (Ngọc Trà Thiền):** `#2E6B55` (hover: `#225341`, soft tint: `#EAF3EE`)
+- **Secondary Accent (Hoàng Trầm — Ưu tiên nhất / Cảnh báo nhẹ):** `#B87D2A` (ink: `#6E460E`, soft: `#FBF3E4`, border: `#E8CFA1`)
+- **Semantic Success (Lá Sen — Đã gửi phiếu / Phê duyệt):** `#1F6E50` (soft: `#EAF5EF`, border: `#B3DBC7`)
+- **Semantic Danger (Chu Sa — Hết hạn / Lỗi):** `#A63429` (soft: `#FDF2F1`, border: `#F0C6C2`)
+- **Border:** `#E2DDD0` (hover: `#C8C0AE`)
 
 ---
 

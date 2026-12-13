@@ -16,13 +16,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#536B5D] text-white border border-[#536B5D] hover:bg-[#44594D] hover:border-[#44594D] active:scale-[0.99]',
+    'bg-[#2E6B55] text-white border border-[#2E6B55] shadow-[0_6px_18px_-6px_rgba(46,107,85,0.44)] hover:bg-[#225341] hover:border-[#225341] hover:shadow-[0_8px_20px_-6px_rgba(34,83,65,0.5)] active:scale-[0.99]',
   secondary:
-    'bg-[#FFFFFF] text-[#262626] border border-[#E5E2DA] hover:border-[#CFCAC0] hover:bg-[#FAF9F6] active:scale-[0.99]',
+    'bg-[#FFFDF9]/92 text-[#232924] border border-[#E2DDD0] hover:border-[#C8C0AE] hover:bg-[#FFFDF9] active:scale-[0.99]',
   subtle:
-    'bg-[#EEF2EF] text-[#3E5347] border border-transparent hover:bg-[#E2EAE4] active:scale-[0.99]',
+    'bg-[#EAF3EE] text-[#1D4A3A] border border-transparent hover:bg-[#DCECE4] active:scale-[0.99]',
   ghost:
-    'bg-transparent text-[#73736D] border border-transparent hover:text-[#262626] hover:bg-[#F3F1EC]',
+    'bg-transparent text-[#5F665D] border border-transparent hover:text-[#232924] hover:bg-[#EAE6D9]/80',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -49,10 +49,10 @@ export function Button({
       type={type}
       disabled={disabled || isLoading}
       className={[
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap shrink-0',
-        'transition-colors duration-150 cursor-pointer',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#536B5D]',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-medium whitespace-nowrap shrink-0',
+        'transition-all duration-150 cursor-pointer',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B55]',
+        'disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         fullWidth ? 'w-full' : '',

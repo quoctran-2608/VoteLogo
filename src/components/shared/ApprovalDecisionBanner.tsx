@@ -28,17 +28,17 @@ export function ApprovalDecisionBanner({
   if (!approval) {
     if (!showWhenUndecided) return null;
     return (
-      <div className="bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl p-5 sm:p-6 flex items-start gap-3.5">
+      <div className="bg-[#FFFDF9]/90 backdrop-blur-md border border-[#E2DDD0] rounded-2xl shadow-[0_12px_32px_-16px_rgba(44,40,30,0.12)] p-5 sm:p-6 flex items-start gap-3.5">
         <Clock3
-          className="w-5 h-5 text-[#73736D] shrink-0 mt-0.5"
+          className="w-5 h-5 text-[#5F665D] shrink-0 mt-0.5"
           aria-hidden="true"
         />
         <div className="space-y-1">
-          <div className="text-xs text-[#73736D]">Quyết định phê duyệt</div>
-          <h3 className="text-base font-semibold text-[#262626]">
+          <div className="text-xs text-[#5F665D]">Quyết định phê duyệt</div>
+          <h3 className="text-base font-semibold text-[#232924]">
             {APPROVAL_STATUS_META.undecided.label}
           </h3>
-          <p className="text-sm text-[#73736D] leading-relaxed">
+          <p className="text-sm text-[#5F665D] leading-relaxed">
             Kết quả bình chọn chỉ mang tính tham khảo. Quyết định phê duyệt
             thiết kế chính thức của người có thẩm quyền chưa được ghi nhận cho
             vòng này.
@@ -71,35 +71,35 @@ export function ApprovalDecisionBanner({
     <section
       aria-label="Quyết định phê duyệt thiết kế"
       className={[
-        'rounded-xl border p-5 sm:p-6 space-y-4',
+        'rounded-2xl border backdrop-blur-md p-5 sm:p-6 space-y-4 shadow-[0_12px_32px_-16px_rgba(44,40,30,0.12)]',
         isApproved
-          ? 'bg-[#F4F7F5] border-[#C9D6CE]'
+          ? 'bg-[#EAF5EF]/95 border-[#B3DBC7]'
           : isRevision
-            ? 'bg-[#FBF8F3] border-[#E6DAC7]'
-            : 'bg-[#FFFFFF] border-[#E5E2DA]',
+            ? 'bg-[#FBF3E4]/95 border-[#E8CFA1]'
+            : 'bg-[#FFFDF9]/90 border-[#E2DDD0]',
       ].join(' ')}
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="flex items-start gap-3.5 min-w-0">
           {isApproved ? (
             <CheckCircle2
-              className="w-5 h-5 text-[#536B5D] shrink-0 mt-0.5"
+              className="w-5 h-5 text-[#1F6E50] shrink-0 mt-0.5"
               aria-hidden="true"
             />
           ) : isRevision ? (
             <Edit3
-              className="w-5 h-5 text-[#8A6128] shrink-0 mt-0.5"
+              className="w-5 h-5 text-[#8F5D14] shrink-0 mt-0.5"
               aria-hidden="true"
             />
           ) : (
             <Clock3
-              className="w-5 h-5 text-[#73736D] shrink-0 mt-0.5"
+              className="w-5 h-5 text-[#5F665D] shrink-0 mt-0.5"
               aria-hidden="true"
             />
           )}
 
           <div className="space-y-1 min-w-0">
-            <div className="text-xs text-[#73736D]">
+            <div className="text-xs text-[#5F665D]">
               Quyết định phê duyệt chính thức · Kết quả bình chọn chỉ mang tính
               tham khảo
             </div>
@@ -107,23 +107,23 @@ export function ApprovalDecisionBanner({
               className={[
                 'text-base sm:text-lg font-semibold',
                 isApproved
-                  ? 'text-[#2D4537]'
+                  ? 'text-[#1F6E50]'
                   : isRevision
-                    ? 'text-[#6E4D1F]'
-                    : 'text-[#262626]',
+                    ? 'text-[#6E460E]'
+                    : 'text-[#232924]',
               ].join(' ')}
             >
               {statusMeta.label}
             </h3>
 
             {approval.approvedOptionCode && (
-              <div className="text-sm sm:text-[15px] font-semibold text-[#262626] pt-0.5">
+              <div className="text-sm sm:text-[15px] font-semibold text-[#232924] pt-0.5">
                 Phương án {approval.approvedOptionCode}
                 {approval.approvedOptionName
                   ? ` — ${approval.approvedOptionName}`
                   : ''}
                 {approval.version ? (
-                  <span className="font-normal text-[#73736D]">
+                  <span className="font-normal text-[#5F665D]">
                     {' '}
                     · Phiên bản: {approval.version}
                   </span>
@@ -132,7 +132,7 @@ export function ApprovalDecisionBanner({
             )}
 
             {!approval.approvedOptionCode && approval.version && (
-              <div className="text-sm text-[#73736D]">
+              <div className="text-sm text-[#5F665D]">
                 Phiên bản: {approval.version}
               </div>
             )}
@@ -140,7 +140,7 @@ export function ApprovalDecisionBanner({
         </div>
 
         {approval.approvedOptionCode && thumbUrl && (
-          <div className="w-24 sm:w-28 rounded-lg overflow-hidden border border-[#E5E2DA] bg-[#FFFFFF] shrink-0">
+          <div className="w-24 sm:w-28 rounded-lg overflow-hidden border border-[#E2DDD0] bg-[#FFFFFF] shrink-0">
             <SpecimenImage
               src={thumbUrl}
               alt={`Phương án ${approval.approvedOptionCode}`}
@@ -153,11 +153,11 @@ export function ApprovalDecisionBanner({
       </div>
 
       {(approval.approverName || formattedDate) && (
-        <div className="pt-3 border-t border-[#E5E2DA]/80 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs sm:text-sm text-[#73736D] tabular-nums">
+        <div className="pt-3 border-t border-[#E2DDD0]/80 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs sm:text-sm text-[#5F665D] tabular-nums">
           {approval.approverName && (
             <div>
               Người phê duyệt:{' '}
-              <strong className="font-semibold text-[#262626]">
+              <strong className="font-semibold text-[#232924]">
                 {approval.approverName}
               </strong>
             </div>
@@ -165,7 +165,7 @@ export function ApprovalDecisionBanner({
           {formattedDate && (
             <div>
               Ngày quyết định:{' '}
-              <strong className="font-semibold text-[#262626]">
+              <strong className="font-semibold text-[#232924]">
                 {formattedDate}
               </strong>
             </div>
@@ -174,11 +174,11 @@ export function ApprovalDecisionBanner({
       )}
 
       {approval.reason && (
-        <div className="pt-3 border-t border-[#E5E2DA]/80 space-y-1">
-          <div className="text-xs font-medium text-[#73736D]">
+        <div className="pt-3 border-t border-[#E2DDD0]/80 space-y-1">
+          <div className="text-xs font-medium text-[#5F665D]">
             Lý do / Ghi chú từ người có thẩm quyền
           </div>
-          <p className="text-sm text-[#262626] leading-relaxed whitespace-pre-wrap">
+          <p className="text-sm text-[#232924] leading-relaxed whitespace-pre-wrap">
             {approval.reason}
           </p>
         </div>

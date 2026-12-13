@@ -274,14 +274,14 @@ export function AdminResultsFeedbackPage({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="text-xs text-[#73736D]">
+          <div className="text-xs text-[#5F665D]">
             Phân tích dữ liệu thực tế từ Cloud Firestore · Chỉ hiển thị cho Quản
             trị viên
           </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
             Kết quả và phân tích
           </h1>
-          <p className="text-sm text-[#73736D] max-w-2xl">
+          <p className="text-sm text-[#5F665D] max-w-2xl">
             Tổng hợp phiếu bình chọn, tỷ lệ ủng hộ, ma trận thành viên và toàn
             bộ góp ý theo từng vòng. Số liệu được tính toán khi mở trang hoặc
             khi bấm tải lại.
@@ -305,31 +305,31 @@ export function AdminResultsFeedbackPage({
       </div>
 
       {/* Dynamic Governance & Publish Visibility Notice */}
-      <div className="bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl px-4 py-3.5 sm:px-5 flex items-start gap-3 text-xs sm:text-sm text-[#73736D]">
+      <div className="bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl px-4 py-3.5 sm:px-5 flex items-start gap-3 text-xs sm:text-sm text-[#5F665D]">
         {selectedRound?.publishMode === 'detailed' ? (
           <Globe
-            className="w-4 h-4 text-[#8A6128] shrink-0 mt-0.5"
+            className="w-4 h-4 text-[#8F5D14] shrink-0 mt-0.5"
             aria-hidden="true"
           />
         ) : selectedRound?.publishMode === 'summary' ? (
           <Eye
-            className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5"
+            className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5"
             aria-hidden="true"
           />
         ) : (
           <Lock
-            className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5"
+            className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5"
             aria-hidden="true"
           />
         )}
         <p className="leading-relaxed">
-          <strong className="font-semibold text-[#262626]">
+          <strong className="font-semibold text-[#232924]">
             {selectedRound
               ? `Chế độ hiển thị hiện tại: ${PUBLISH_MODE_META[selectedRound.publishMode].label}.`
               : 'Mặc định giữ riêng tư cho Quản trị viên.'}
           </strong>{' '}
           Kết quả bình chọn chỉ mang tính tham khảo và hệ thống{' '}
-          <strong className="font-medium text-[#262626]">
+          <strong className="font-medium text-[#232924]">
             không tự động phê duyệt
           </strong>{' '}
           phương án có nhiều phiếu nhất. Quản trị viên có thể công bố sau khi
@@ -393,9 +393,9 @@ export function AdminResultsFeedbackPage({
             </div>
 
             {selectedRound && (
-              <div className="pt-3 border-t border-[#E5E2DA] flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#73736D]">
+              <div className="pt-3 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#5F665D]">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span className="font-semibold text-[#262626]">
+                  <span className="font-semibold text-[#232924]">
                     {VOTING_METHOD_META[selectedRound.votingMethod].label}
                     {selectedRound.maxSelections !== null &&
                     (selectedRound.votingMethod === 'multiple_choice' ||
@@ -407,14 +407,14 @@ export function AdminResultsFeedbackPage({
                   <span
                     className={
                       selectedRound.status === 'open'
-                        ? 'text-[#536B5D] font-semibold'
+                        ? 'text-[#2E6B55] font-semibold'
                         : ''
                     }
                   >
                     {ROUND_STATUS_LABELS[selectedRound.status]}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-medium text-[#262626]">
+                  <span className="font-medium text-[#232924]">
                     {PUBLISH_MODE_META[selectedRound.publishMode].shortLabel}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -437,9 +437,9 @@ export function AdminResultsFeedbackPage({
           {(roundsError || snapshotError) && (
             <div
               role="alert"
-              className="bg-[#FDF4F3] border border-[#EBCAC6] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="bg-[#FDF2F1] border border-[#F0C6C2] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              <div className="flex items-start gap-3 text-sm text-[#8F2D22]">
+              <div className="flex items-start gap-3 text-sm text-[#A63429]">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold">
@@ -486,17 +486,17 @@ export function AdminResultsFeedbackPage({
               {/* 6-KPI Summary Grid */}
               <section className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-base font-semibold text-[#262626]">
+                  <h2 className="text-base font-semibold text-[#232924]">
                     Tổng quan tham gia
                   </h2>
-                  <span className="text-xs text-[#73736D] tabular-nums">
+                  <span className="text-xs text-[#5F665D] tabular-nums">
                     Danh sách hiện tại: {analytics.summary.activeMembersTotal}{' '}
                     thành viên đang hiển thị · Mọi thành viên có trọng số ngang
                     nhau
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden">
                   {[
                     {
                       label: 'Người tham gia',
@@ -538,7 +538,7 @@ export function AdminResultsFeedbackPage({
                     <div
                       key={metric.label}
                       className={[
-                        'p-4 sm:p-5 border-[#E5E2DA]',
+                        'p-4 sm:p-5 border-[#E2DDD0]',
                         idx % 2 === 1 ? 'border-l md:border-l-0' : '',
                         idx >= 2 ? 'border-t md:border-t-0' : '',
                         idx % 3 !== 0 ? 'md:border-l xl:border-l-0' : '',
@@ -546,18 +546,18 @@ export function AdminResultsFeedbackPage({
                         idx > 0 ? 'xl:border-l' : '',
                       ].join(' ')}
                     >
-                      <div className="text-xs text-[#73736D]">
+                      <div className="text-xs text-[#5F665D]">
                         {metric.label}
                       </div>
                       <div
                         className={[
                           'mt-2 text-2xl sm:text-3xl font-semibold tabular-nums',
-                          metric.accent ? 'text-[#536B5D]' : 'text-[#262626]',
+                          metric.accent ? 'text-[#2E6B55]' : 'text-[#232924]',
                         ].join(' ')}
                       >
                         {metric.value}
                       </div>
-                      <div className="mt-1 text-[11px] text-[#73736D] leading-snug">
+                      <div className="mt-1 text-[11px] text-[#5F665D] leading-snug">
                         {metric.subtext}
                       </div>
                     </div>
@@ -600,14 +600,14 @@ export function AdminResultsFeedbackPage({
           onClick={() => setPreviewOption(null)}
         >
           <div
-            className="w-full max-w-2xl bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden max-h-[90vh] flex flex-col"
+            className="w-full max-w-2xl bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#E5E2DA] flex items-center justify-between gap-4">
+            <div className="px-5 py-4 border-b border-[#E2DDD0] flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <h3
                   id="option-preview-modal-title"
-                  className="text-base font-semibold text-[#262626] truncate"
+                  className="text-base font-semibold text-[#232924] truncate"
                 >
                   Phương án {previewOption.code}
                   {previewOption.conceptName
@@ -615,7 +615,7 @@ export function AdminResultsFeedbackPage({
                     : ''}
                 </h3>
                 {previewOption.images.length > 0 && (
-                  <div className="text-xs text-[#73736D] tabular-nums">
+                  <div className="text-xs text-[#5F665D] tabular-nums">
                     Ảnh {previewImageIdx + 1}/{previewOption.images.length}
                     {previewOption.images[previewImageIdx]?.caption
                       ? ` · ${previewOption.images[previewImageIdx].caption}`
@@ -627,14 +627,14 @@ export function AdminResultsFeedbackPage({
                 type="button"
                 onClick={() => setPreviewOption(null)}
                 aria-label="Đóng xem trước"
-                className="p-1.5 text-[#73736D] hover:text-[#262626] rounded-lg cursor-pointer"
+                className="p-1.5 text-[#5F665D] hover:text-[#232924] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4">
-              <div className="rounded-lg overflow-hidden border border-[#E5E2DA]">
+              <div className="rounded-lg overflow-hidden border border-[#E2DDD0]">
                 <SpecimenImage
                   src={
                     previewOption.images[previewImageIdx]?.secureUrl
@@ -665,8 +665,8 @@ export function AdminResultsFeedbackPage({
                       className={[
                         'w-16 rounded-md overflow-hidden border shrink-0 cursor-pointer transition-colors',
                         idx === previewImageIdx
-                          ? 'border-[#536B5D] ring-1 ring-[#536B5D]'
-                          : 'border-[#E5E2DA] opacity-75 hover:opacity-100',
+                          ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]'
+                          : 'border-[#E2DDD0] opacity-75 hover:opacity-100',
                       ].join(' ')}
                       aria-label={`Xem ảnh ${idx + 1}`}
                     >
@@ -683,7 +683,7 @@ export function AdminResultsFeedbackPage({
               )}
 
               {previewOption.description && (
-                <p className="text-sm text-[#73736D] leading-relaxed whitespace-pre-wrap">
+                <p className="text-sm text-[#5F665D] leading-relaxed whitespace-pre-wrap">
                   {previewOption.description}
                 </p>
               )}

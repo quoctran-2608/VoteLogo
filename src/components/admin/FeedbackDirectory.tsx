@@ -33,23 +33,23 @@ const SELECTION_CONTEXT_LABELS: Record<CommentSelectionContext, string> = {
 };
 
 function getContextTextClass(context: CommentSelectionContext): string {
-  if (context === 'favorite') return 'text-[#9A6B2F] font-medium';
+  if (context === 'favorite') return 'text-[#8F5D14] font-medium';
   if (
     context === 'selected' ||
     context === 'rank_1' ||
     context === 'rank_2' ||
     context === 'rank_3'
   ) {
-    return 'text-[#536B5D] font-medium';
+    return 'text-[#2E6B55] font-medium';
   }
-  return 'text-[#73736D]';
+  return 'text-[#5F665D]';
 }
 
 function getParticipationClass(state: ParticipationState): string {
-  if (state === 'voted') return 'text-[#536B5D] font-medium';
-  if (state === 'none_suitable') return 'text-[#9A6B2F] font-medium';
-  if (state === 'comment_only') return 'text-[#4E5F6E] font-medium';
-  return 'text-[#73736D]';
+  if (state === 'voted') return 'text-[#2E6B55] font-medium';
+  if (state === 'none_suitable') return 'text-[#8F5D14] font-medium';
+  if (state === 'comment_only') return 'text-[#4A6B78] font-medium';
+  return 'text-[#5F665D]';
 }
 
 export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
@@ -119,10 +119,10 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-[#262626]">
+          <h2 className="text-base font-semibold text-[#232924]">
             Tổng hợp góp ý ({summary.totalCommentsCount})
           </h2>
-          <p className="text-xs text-[#73736D] tabular-nums">
+          <p className="text-xs text-[#5F665D] tabular-nums">
             {summary.logoCommentsCount} góp ý riêng theo logo ·{' '}
             {summary.generalCommentsCount} góp ý chung · Từ{' '}
             {feedbackByMember.length} thành viên
@@ -132,7 +132,7 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
         <div
           role="tablist"
           aria-label="Chế độ xem danh sách góp ý"
-          className="inline-flex items-center p-1 bg-[#EFECE5] rounded-lg gap-1 self-start sm:self-auto"
+          className="inline-flex items-center p-1 bg-[#EAE6D9] rounded-lg gap-1 self-start sm:self-auto"
         >
           <button
             type="button"
@@ -142,8 +142,8 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
             className={[
               'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer min-h-[34px] tabular-nums',
               activeTab === 'by_logo'
-                ? 'bg-[#FFFFFF] text-[#262626]'
-                : 'text-[#73736D] hover:text-[#262626]',
+                ? 'bg-[#FFFFFF] text-[#232924]'
+                : 'text-[#5F665D] hover:text-[#232924]',
             ].join(' ')}
           >
             Theo logo ({summary.logoCommentsCount})
@@ -156,8 +156,8 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
             className={[
               'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer min-h-[34px] tabular-nums',
               activeTab === 'by_member'
-                ? 'bg-[#FFFFFF] text-[#262626]'
-                : 'text-[#73736D] hover:text-[#262626]',
+                ? 'bg-[#FFFFFF] text-[#232924]'
+                : 'text-[#5F665D] hover:text-[#232924]',
             ].join(' ')}
           >
             Theo thành viên ({feedbackByMember.length})
@@ -170,8 +170,8 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
             className={[
               'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer min-h-[34px] tabular-nums',
               activeTab === 'general'
-                ? 'bg-[#FFFFFF] text-[#262626]'
-                : 'text-[#73736D] hover:text-[#262626]',
+                ? 'bg-[#FFFFFF] text-[#232924]'
+                : 'text-[#5F665D] hover:text-[#232924]',
             ].join(' ')}
           >
             Góp ý chung ({summary.generalCommentsCount})
@@ -251,9 +251,9 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                       padding="none"
                       className="overflow-hidden"
                     >
-                      <div className="px-4 py-3.5 sm:px-5 bg-[#FAF9F6] border-b border-[#E5E2DA] flex items-center justify-between gap-4">
+                      <div className="px-4 py-3.5 sm:px-5 bg-[#F7F5EE] border-b border-[#E2DDD0] flex items-center justify-between gap-4">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-14 rounded-md overflow-hidden border border-[#E5E2DA] bg-[#FFFFFF] shrink-0">
+                          <div className="w-14 rounded-md overflow-hidden border border-[#E2DDD0] bg-[#FFFFFF] shrink-0">
                             <SpecimenImage
                               src={thumbUrl}
                               alt={`Phương án ${option.code}`}
@@ -263,20 +263,20 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                             />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm font-semibold text-[#262626] truncate">
+                            <div className="text-sm font-semibold text-[#232924] truncate">
                               Phương án {option.code}
                               {option.conceptName
                                 ? ` — ${option.conceptName}`
                                 : ''}
                             </div>
-                            <div className="text-xs text-[#73736D] tabular-nums">
+                            <div className="text-xs text-[#5F665D] tabular-nums">
                               {items.length} góp ý
                             </div>
                           </div>
                         </div>
                       </div>
 
-                      <div className="divide-y divide-[#E5E2DA]">
+                      <div className="divide-y divide-[#E2DDD0]">
                         {items.map((item) => (
                           <div
                             key={item.id}
@@ -284,10 +284,10 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-[#262626]">
+                                <span className="font-semibold text-[#232924]">
                                   {item.memberName}
                                 </span>
-                                <span aria-hidden="true" className="text-[#C8C4BA]">
+                                <span aria-hidden="true" className="text-[#C8C0AE]">
                                   ·
                                 </span>
                                 <span
@@ -303,12 +303,12 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                                 </span>
                               </div>
                               {item.updatedAtMs && (
-                                <span className="text-[#73736D] tabular-nums">
+                                <span className="text-[#5F665D] tabular-nums">
                                   {formatTimestampLabel(item.updatedAtMs)}
                                 </span>
                               )}
                             </div>
-                            <p className="text-sm text-[#262626] leading-relaxed whitespace-pre-wrap">
+                            <p className="text-sm text-[#232924] leading-relaxed whitespace-pre-wrap">
                               {item.comment}
                             </p>
                           </div>
@@ -336,12 +336,12 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                     padding="none"
                     className="overflow-hidden"
                   >
-                    <div className="px-4 py-3.5 sm:px-5 bg-[#FAF9F6] border-b border-[#E5E2DA] flex flex-wrap items-center justify-between gap-2">
+                    <div className="px-4 py-3.5 sm:px-5 bg-[#F7F5EE] border-b border-[#E2DDD0] flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="text-sm font-semibold text-[#262626]">
+                        <span className="text-sm font-semibold text-[#232924]">
                           {group.memberName}
                         </span>
-                        <span aria-hidden="true" className="text-[#C8C4BA]">
+                        <span aria-hidden="true" className="text-[#C8C0AE]">
                           ·
                         </span>
                         <span
@@ -357,14 +357,14 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                         </span>
                         {group.isHiddenMember && (
                           <>
-                            <span aria-hidden="true" className="text-[#C8C4BA]">
+                            <span aria-hidden="true" className="text-[#C8C0AE]">
                               ·
                             </span>
-                            <span className="text-[#73736D]">Đã ẩn</span>
+                            <span className="text-[#5F665D]">Đã ẩn</span>
                           </>
                         )}
                       </div>
-                      <div className="text-xs text-[#73736D] tabular-nums">
+                      <div className="text-xs text-[#5F665D] tabular-nums">
                         {group.totalComments} góp ý
                         {group.updatedAtMs
                           ? ` · ${formatTimestampLabel(group.updatedAtMs)}`
@@ -372,13 +372,13 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                       </div>
                     </div>
 
-                    <div className="divide-y divide-[#E5E2DA]">
+                    <div className="divide-y divide-[#E2DDD0]">
                       {group.generalComment && (
                         <div className="px-4 py-4 sm:px-5 space-y-1">
-                          <div className="text-xs font-medium text-[#73736D]">
+                          <div className="text-xs font-medium text-[#5F665D]">
                             Góp ý chung cho vòng bình chọn
                           </div>
-                          <p className="text-sm text-[#262626] leading-relaxed whitespace-pre-wrap">
+                          <p className="text-sm text-[#232924] leading-relaxed whitespace-pre-wrap">
                             {group.generalComment}
                           </p>
                         </div>
@@ -390,13 +390,13 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                           className="px-4 py-4 sm:px-5 space-y-1"
                         >
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-semibold text-[#262626]">
+                            <span className="font-semibold text-[#232924]">
                               Phương án {item.optionCode}
                               {item.optionConceptName
                                 ? ` — ${item.optionConceptName}`
                                 : ''}
                             </span>
-                            <span aria-hidden="true" className="text-[#C8C4BA]">
+                            <span aria-hidden="true" className="text-[#C8C0AE]">
                               ·
                             </span>
                             <span
@@ -407,7 +407,7 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                               {SELECTION_CONTEXT_LABELS[item.selectionContext]}
                             </span>
                           </div>
-                          <p className="text-sm text-[#262626] leading-relaxed whitespace-pre-wrap">
+                          <p className="text-sm text-[#232924] leading-relaxed whitespace-pre-wrap">
                             {item.comment}
                           </p>
                         </div>
@@ -435,7 +435,7 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                 }
               />
             ) : (
-              <Card padding="none" className="divide-y divide-[#E5E2DA]">
+              <Card padding="none" className="divide-y divide-[#E2DDD0]">
                 {filteredGeneralItems.map((item) => (
                   <div
                     key={item.id}
@@ -443,10 +443,10 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[#262626]">
+                        <span className="font-semibold text-[#232924]">
                           {item.memberName}
                         </span>
-                        <span aria-hidden="true" className="text-[#C8C4BA]">
+                        <span aria-hidden="true" className="text-[#C8C0AE]">
                           ·
                         </span>
                         <span
@@ -462,12 +462,12 @@ export function FeedbackDirectory({ analytics }: FeedbackDirectoryProps) {
                         </span>
                       </div>
                       {item.updatedAtMs && (
-                        <span className="text-[#73736D] tabular-nums">
+                        <span className="text-[#5F665D] tabular-nums">
                           {formatTimestampLabel(item.updatedAtMs)}
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-[#262626] leading-relaxed whitespace-pre-wrap">
+                    <p className="text-sm text-[#232924] leading-relaxed whitespace-pre-wrap">
                       {item.comment}
                     </p>
                   </div>

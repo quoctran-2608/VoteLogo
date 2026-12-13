@@ -30,14 +30,14 @@ interface VotingMatrixTableProps {
 function getStatusTextClass(state: ParticipationState): string {
   switch (state) {
     case 'voted':
-      return 'text-[#536B5D] font-medium';
+      return 'text-[#2E6B55] font-medium';
     case 'none_suitable':
-      return 'text-[#9A6B2F] font-medium';
+      return 'text-[#8F5D14] font-medium';
     case 'comment_only':
-      return 'text-[#4E5F6E] font-medium';
+      return 'text-[#4A6B78] font-medium';
     case 'not_participated':
     default:
-      return 'text-[#73736D]';
+      return 'text-[#5F665D]';
   }
 }
 
@@ -85,17 +85,17 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
       <div className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-[#262626]">
+            <h2 className="text-base font-semibold text-[#232924]">
               Ma trận bình chọn (Thành viên × Phương án)
             </h2>
-            <p className="text-xs text-[#73736D]">
+            <p className="text-xs text-[#5F665D]">
               Phân biệt rõ người <strong>Chưa tham gia</strong> với người đã xác
               nhận <strong>Chưa có phương án phù hợp</strong> hoặc{' '}
               <strong>Chỉ góp ý</strong>. Bấm vào hàng có góp ý để xem chi
               tiết.
             </p>
           </div>
-          <span className="text-xs text-[#73736D] tabular-nums shrink-0">
+          <span className="text-xs text-[#5F665D] tabular-nums shrink-0">
             Hiển thị {filteredRows.length}/{matrixRows.length} thành viên
           </span>
         </div>
@@ -105,7 +105,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
           <div
             role="tablist"
             aria-label="Lọc trạng thái thành viên trong ma trận"
-            className="inline-flex items-center p-1 bg-[#EFECE5] rounded-lg gap-1 overflow-x-auto max-w-full"
+            className="inline-flex items-center p-1 bg-[#EAE6D9] rounded-lg gap-1 overflow-x-auto max-w-full"
           >
             {filterButtons.map((btn) => {
               const isActive = filter === btn.id;
@@ -119,8 +119,8 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                   className={[
                     'px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[34px] tabular-nums',
                     isActive
-                      ? 'bg-[#FFFFFF] text-[#262626]'
-                      : 'text-[#73736D] hover:text-[#262626]',
+                      ? 'bg-[#FFFFFF] text-[#232924]'
+                      : 'text-[#5F665D] hover:text-[#232924]',
                   ].join(' ')}
                 >
                   {btn.label} ({btn.count})
@@ -153,8 +153,8 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#FAF9F6] border-b border-[#E5E2DA] text-xs font-medium text-[#73736D]">
-                  <th className="py-3 px-4 sticky left-0 z-10 bg-[#FAF9F6] border-r border-[#E5E2DA] min-w-[165px]">
+                <tr className="bg-[#F7F5EE] border-b border-[#E2DDD0] text-xs font-medium text-[#5F665D]">
+                  <th className="py-3 px-4 sticky left-0 z-10 bg-[#F7F5EE] border-r border-[#E2DDD0] min-w-[165px]">
                     Thành viên
                   </th>
                   <th className="py-3 px-3.5 whitespace-nowrap min-w-[165px]">
@@ -176,7 +176,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                       >
                         <div className="flex flex-col items-center gap-1">
                           {thumb ? (
-                            <div className="w-10 h-7 rounded border border-[#E5E2DA] bg-[#FFFFFF] p-0.5 flex items-center justify-center overflow-hidden">
+                            <div className="w-10 h-7 rounded border border-[#E2DDD0] bg-[#FFFFFF] p-0.5 flex items-center justify-center overflow-hidden">
                               <img
                                 src={thumb}
                                 alt={`PA ${option.code}`}
@@ -186,7 +186,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                               />
                             </div>
                           ) : null}
-                          <span className="font-semibold text-[#262626]">
+                          <span className="font-semibold text-[#232924]">
                             {option.code}
                           </span>
                         </div>
@@ -198,7 +198,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E2DA] text-xs sm:text-sm">
+              <tbody className="divide-y divide-[#E2DDD0] text-xs sm:text-sm">
                 {filteredRows.map((row) => {
                   const isNotParticipated =
                     row.participationState === 'not_participated';
@@ -210,21 +210,21 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                       key={row.memberId}
                       className={
                         isNotParticipated
-                          ? 'bg-[#FAF9F6]/80 text-[#73736D]'
-                          : 'bg-[#FFFFFF] hover:bg-[#FAF9F6]/60 transition-colors'
+                          ? 'bg-[#F7F5EE]/80 text-[#5F665D]'
+                          : 'bg-[#FFFFFF] hover:bg-[#F7F5EE]/60 transition-colors'
                       }
                     >
                       <td
                         className={[
-                          'py-3 px-4 sticky left-0 z-10 border-r border-[#E5E2DA]',
-                          isNotParticipated ? 'bg-[#FAF9F6]' : 'bg-[#FFFFFF]',
+                          'py-3 px-4 sticky left-0 z-10 border-r border-[#E2DDD0]',
+                          isNotParticipated ? 'bg-[#F7F5EE]' : 'bg-[#FFFFFF]',
                         ].join(' ')}
                       >
-                        <div className="font-medium text-[#262626] truncate max-w-[180px]">
+                        <div className="font-medium text-[#232924] truncate max-w-[180px]">
                           {row.displayName}
                         </div>
                         {row.isHiddenMember && (
-                          <div className="text-[11px] text-[#73736D]">
+                          <div className="text-[11px] text-[#5F665D]">
                             Thành viên đã ẩn
                           </div>
                         )}
@@ -242,7 +242,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                           return (
                             <td
                               key={option.optionId}
-                              className="py-3 px-2.5 text-center text-[#C8C4BA]"
+                              className="py-3 px-2.5 text-center text-[#C8C0AE]"
                             >
                               —
                             </td>
@@ -256,7 +256,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                           return (
                             <td
                               key={option.optionId}
-                              className="py-3 px-2.5 text-center text-[#C8C4BA]"
+                              className="py-3 px-2.5 text-center text-[#C8C0AE]"
                               title="Chưa tham gia"
                             >
                               ·
@@ -274,14 +274,14 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                               key={option.optionId}
                               className="py-3 px-2.5 text-center"
                             >
-                              <div className="inline-flex items-center justify-center gap-1 text-xs text-[#A3A199]">
+                              <div className="inline-flex items-center justify-center gap-1 text-xs text-[#8C9187]">
                                 <span>—</span>
                                 {hasComment && (
                                   <button
                                     type="button"
                                     onClick={() => setInspectedRow(row)}
                                     title={`Góp ý cho phương án ${option.code}: ${cell.comment}`}
-                                    className="text-[#536B5D] hover:text-[#262626] cursor-pointer p-0.5"
+                                    className="text-[#2E6B55] hover:text-[#232924] cursor-pointer p-0.5"
                                     aria-label={`Xem góp ý của ${row.displayName} cho phương án ${option.code}`}
                                   >
                                     <MessageSquareText className="w-3.5 h-3.5" />
@@ -305,24 +305,24 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                                     className={[
                                       'inline-flex items-center justify-center px-2 py-0.5 rounded text-xs font-semibold',
                                       cell.top3Rank === 1
-                                        ? 'bg-[#536B5D] text-[#FFFFFF]'
+                                        ? 'bg-[#2E6B55] text-[#FFFFFF]'
                                         : cell.top3Rank === 2
-                                          ? 'bg-[#DCE5DF] text-[#2F4438]'
-                                          : 'bg-[#EEF2EF] text-[#536B5D]',
+                                          ? 'bg-[#DCECE4] text-[#173D30]'
+                                          : 'bg-[#EAF3EE] text-[#2E6B55]',
                                     ].join(' ')}
                                     title={`Hạng ${cell.top3Rank} (${cell.top3Points} điểm)`}
                                   >
                                     #{cell.top3Rank}
                                   </span>
                                 ) : (
-                                  <span className="text-[#C8C4BA]">—</span>
+                                  <span className="text-[#C8C0AE]">—</span>
                                 )}
                                 {hasComment && (
                                   <button
                                     type="button"
                                     onClick={() => setInspectedRow(row)}
                                     title={`Góp ý cho phương án ${option.code}: ${cell.comment}`}
-                                    className="text-[#536B5D] hover:text-[#262626] cursor-pointer p-0.5"
+                                    className="text-[#2E6B55] hover:text-[#232924] cursor-pointer p-0.5"
                                     aria-label={`Xem góp ý của ${row.displayName} cho phương án ${option.code}`}
                                   >
                                     <MessageSquareText className="w-3.5 h-3.5" />
@@ -342,7 +342,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                               <div className="inline-flex items-center justify-center gap-1">
                                 {cell.isFavorite ? (
                                   <span
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F5EBDC] text-[#7A521E] text-xs font-semibold whitespace-nowrap"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F5E7CC] text-[#6E460E] text-xs font-semibold whitespace-nowrap"
                                     title="Đã chọn & đánh dấu Ưu tiên nhất"
                                   >
                                     <Star
@@ -353,21 +353,21 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                                   </span>
                                 ) : cell.selected ? (
                                   <span
-                                    className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#EEF2EF] text-[#3E5548]"
+                                    className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#EAF3EE] text-[#1D4A3A]"
                                     title="Đã chọn"
                                     aria-label="Đã chọn"
                                   >
                                     <Check className="w-3.5 h-3.5" />
                                   </span>
                                 ) : (
-                                  <span className="text-[#C8C4BA]">—</span>
+                                  <span className="text-[#C8C0AE]">—</span>
                                 )}
                                 {hasComment && (
                                   <button
                                     type="button"
                                     onClick={() => setInspectedRow(row)}
                                     title={`Góp ý cho phương án ${option.code}: ${cell.comment}`}
-                                    className="text-[#536B5D] hover:text-[#262626] cursor-pointer p-0.5"
+                                    className="text-[#2E6B55] hover:text-[#232924] cursor-pointer p-0.5"
                                     aria-label={`Xem góp ý của ${row.displayName} cho phương án ${option.code}`}
                                   >
                                     <MessageSquareText className="w-3.5 h-3.5" />
@@ -387,21 +387,21 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                             <div className="inline-flex items-center justify-center gap-1">
                               {cell.selected ? (
                                 <span
-                                  className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#EEF2EF] text-[#3E5548]"
+                                  className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#EAF3EE] text-[#1D4A3A]"
                                   title="Đã chọn"
                                   aria-label="Đã chọn"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                 </span>
                               ) : (
-                                <span className="text-[#C8C4BA]">—</span>
+                                <span className="text-[#C8C0AE]">—</span>
                               )}
                               {hasComment && (
                                 <button
                                   type="button"
                                   onClick={() => setInspectedRow(row)}
                                   title={`Góp ý cho phương án ${option.code}: ${cell.comment}`}
-                                  className="text-[#536B5D] hover:text-[#262626] cursor-pointer p-0.5"
+                                  className="text-[#2E6B55] hover:text-[#232924] cursor-pointer p-0.5"
                                   aria-label={`Xem góp ý của ${row.displayName} cho phương án ${option.code}`}
                                 >
                                   <MessageSquareText className="w-3.5 h-3.5" />
@@ -417,7 +417,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                           <button
                             type="button"
                             onClick={() => setInspectedRow(row)}
-                            className="inline-flex items-center gap-1 font-medium text-[#536B5D] hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 font-medium text-[#2E6B55] hover:underline cursor-pointer"
                           >
                             <MessageSquareText
                               className="w-3.5 h-3.5"
@@ -426,7 +426,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                             <span>{row.totalCommentCount}</span>
                           </button>
                         ) : (
-                          <span className="text-[#C8C4BA]">—</span>
+                          <span className="text-[#C8C0AE]">—</span>
                         )}
                       </td>
                     </tr>
@@ -437,9 +437,9 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
           </div>
 
           {/* Legend footer */}
-          <div className="px-4 py-3 bg-[#FAF9F6] border-t border-[#E5E2DA] flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-[#73736D]">
+          <div className="px-4 py-3 bg-[#F7F5EE] border-t border-[#E2DDD0] flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-[#5F665D]">
             <span>
-              <strong className="font-medium text-[#262626]">Chú giải:</strong>
+              <strong className="font-medium text-[#232924]">Chú giải:</strong>
             </span>
             {votingMethod === 'top_3_ranking' ? (
               <span>#1 = 3 điểm · #2 = 2 điểm · #3 = 1 điểm</span>
@@ -451,7 +451,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
             <span>— = Đã tham gia nhưng không chọn phương án này</span>
             <span>· = Chưa tham gia vòng này</span>
             <span className="inline-flex items-center gap-1">
-              <MessageSquareText className="w-3 h-3 text-[#536B5D]" />= Có góp ý
+              <MessageSquareText className="w-3 h-3 text-[#2E6B55]" />= Có góp ý
               riêng cho logo
             </span>
           </div>
@@ -468,18 +468,18 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
           onClick={() => setInspectedRow(null)}
         >
           <div
-            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden max-h-[85vh] flex flex-col"
+            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden max-h-[85vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#E5E2DA] flex items-start justify-between gap-4">
+            <div className="px-5 py-4 border-b border-[#E2DDD0] flex items-start justify-between gap-4">
               <div className="space-y-0.5">
                 <h3
                   id="matrix-member-detail-title"
-                  className="text-base font-semibold text-[#262626]"
+                  className="text-base font-semibold text-[#232924]"
                 >
                   Chi tiết phiếu — {inspectedRow.displayName}
                 </h3>
-                <div className="text-xs text-[#73736D]">
+                <div className="text-xs text-[#5F665D]">
                   <span
                     className={getStatusTextClass(
                       inspectedRow.participationState
@@ -506,7 +506,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                 type="button"
                 onClick={() => setInspectedRow(null)}
                 aria-label="Đóng chi tiết"
-                className="p-1.5 text-[#73736D] hover:text-[#262626] rounded-lg cursor-pointer"
+                className="p-1.5 text-[#5F665D] hover:text-[#232924] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -515,38 +515,38 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
             <div className="p-5 overflow-y-auto space-y-5 text-sm">
               {inspectedRow.generalComment && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-[#73736D]">
+                  <div className="text-xs font-semibold text-[#5F665D]">
                     Góp ý chung cho vòng
                   </div>
-                  <p className="text-[#262626] leading-relaxed whitespace-pre-wrap bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg p-3.5">
+                  <p className="text-[#232924] leading-relaxed whitespace-pre-wrap bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg p-3.5">
                     {inspectedRow.generalComment}
                   </p>
                 </div>
               )}
 
               <div className="space-y-2.5">
-                <div className="text-xs font-semibold text-[#73736D]">
+                <div className="text-xs font-semibold text-[#5F665D]">
                   Góp ý theo từng phương án ({inspectedRow.logoCommentCount})
                 </div>
                 {inspectedRow.logoCommentCount === 0 ? (
-                  <p className="text-xs text-[#73736D]">
+                  <p className="text-xs text-[#5F665D]">
                     Không có góp ý riêng cho từng logo.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#E5E2DA] border border-[#E5E2DA] rounded-lg">
+                  <div className="divide-y divide-[#E2DDD0] border border-[#E2DDD0] rounded-lg">
                     {optionsByFixedOrder.map(({ option }) => {
                       const cell = inspectedRow.cellsByOptionId[option.optionId];
                       if (!cell || !cell.comment) return null;
                       return (
                         <div key={option.optionId} className="p-3.5 space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#262626]">
+                            <span className="font-semibold text-[#232924]">
                               Phương án {option.code}
                               {option.conceptName
                                 ? ` — ${option.conceptName}`
                                 : ''}
                             </span>
-                            <span className="text-[#73736D]">
+                            <span className="text-[#5F665D]">
                               {cell.isFavorite
                                 ? 'Ưu tiên nhất'
                                 : cell.top3Rank !== null
@@ -556,7 +556,7 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                                     : 'Không chọn logo này'}
                             </span>
                           </div>
-                          <p className="text-sm text-[#262626] leading-relaxed whitespace-pre-wrap">
+                          <p className="text-sm text-[#232924] leading-relaxed whitespace-pre-wrap">
                             {cell.comment}
                           </p>
                         </div>

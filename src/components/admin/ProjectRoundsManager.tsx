@@ -331,22 +331,22 @@ export function ProjectRoundsManager({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#73736D] hover:text-[#262626] self-start cursor-pointer min-h-[36px]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5F665D] hover:text-[#232924] self-start cursor-pointer min-h-[36px]"
         >
           <ArrowLeft className="w-4 h-4" />
           Danh sách dự án
         </button>
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E2DA] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DDD0] pb-5">
           <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#73736D]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D]">
               <span>Quản lý vòng bình chọn · Atomic Firestore Rules</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{rounds.length} vòng</span>
               <span aria-hidden="true">·</span>
               <span
                 className={
-                  openRound ? 'text-[#536B5D] font-medium' : 'text-[#73736D]'
+                  openRound ? 'text-[#2E6B55] font-medium' : 'text-[#5F665D]'
                 }
               >
                 {openRound
@@ -354,10 +354,10 @@ export function ProjectRoundsManager({
                   : 'Chưa có vòng đang mở'}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+            <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
               {project.name}
             </h1>
-            <p className="text-sm text-[#73736D]">
+            <p className="text-sm text-[#5F665D]">
               Mỗi dự án chỉ cho phép tối đa một vòng đang mở tại một thời điểm
               (đảm bảo bằng Firestore Transaction và Security Rules). Các dự án
               khác nhau vẫn có thể mở bình chọn đồng thời.
@@ -395,7 +395,7 @@ export function ProjectRoundsManager({
       </div>
 
       {project.status === 'archived' && (
-        <Card padding="sm" className="text-xs text-[#73736D] bg-[#FAF9F6]">
+        <Card padding="sm" className="text-xs text-[#5F665D] bg-[#F7F5EE]">
           Dự án này đang ở trạng thái <strong>Đã lưu trữ</strong>. Bạn vẫn có
           thể xem lại toàn bộ lịch sử các vòng bình chọn, nhưng cần khôi phục dự
           án trước khi tạo hoặc mở vòng mới.
@@ -405,14 +405,14 @@ export function ProjectRoundsManager({
       {feedbackNotice && (
         <Card
           padding="sm"
-          className="text-sm text-[#262626] bg-[#EEF2EF] border-[#536B5D]/30"
+          className="text-sm text-[#232924] bg-[#EAF3EE] border-[#2E6B55]/30"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="leading-relaxed">{feedbackNotice}</p>
             <button
               type="button"
               onClick={() => setFeedbackNotice(null)}
-              className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline shrink-0 cursor-pointer"
             >
               Đóng
             </button>
@@ -421,7 +421,7 @@ export function ProjectRoundsManager({
       )}
 
       {loadError && (
-        <Card padding="sm" className="text-sm text-[#262626] bg-[#FAF9F6]">
+        <Card padding="sm" className="text-sm text-[#232924] bg-[#F7F5EE]">
           {loadError}
         </Card>
       )}
@@ -452,22 +452,22 @@ export function ProjectRoundsManager({
               <Card key={round.roundId} padding="md" className="space-y-4">
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                   <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#73736D] tabular-nums">
-                      <span className="font-semibold text-[#262626]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D] tabular-nums">
+                      <span className="font-semibold text-[#232924]">
                         Vòng #{round.roundNumber}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span
                         className={
                           round.status === 'open'
-                            ? 'font-semibold text-[#536B5D]'
-                            : 'font-medium text-[#73736D]'
+                            ? 'font-semibold text-[#2E6B55]'
+                            : 'font-medium text-[#5F665D]'
                         }
                       >
                         {ROUND_STATUS_LABELS[round.status]}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="text-[#262626] font-medium">
+                      <span className="text-[#232924] font-medium">
                         {methodMeta.label}
                         {(round.votingMethod === 'multiple_choice' ||
                           round.votingMethod === 'multiple_with_favorite') &&
@@ -482,7 +482,7 @@ export function ProjectRoundsManager({
                       {round.hasResponses && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 font-medium text-[#536B5D]">
+                          <span className="inline-flex items-center gap-1 font-medium text-[#2E6B55]">
                             <Lock className="w-3 h-3" />
                             Đã có phản hồi (Khóa cấu hình)
                           </span>
@@ -490,21 +490,21 @@ export function ProjectRoundsManager({
                       )}
                     </div>
 
-                    <h2 className="text-lg font-semibold text-[#262626]">
+                    <h2 className="text-lg font-semibold text-[#232924]">
                       {round.name}
                     </h2>
 
                     {round.instructions ? (
-                      <p className="text-sm text-[#73736D] leading-relaxed whitespace-pre-line">
+                      <p className="text-sm text-[#5F665D] leading-relaxed whitespace-pre-line">
                         {round.instructions}
                       </p>
                     ) : (
-                      <p className="text-xs text-[#9A9890]">
+                      <p className="text-xs text-[#8C9187]">
                         Chưa nhập hướng dẫn bình chọn cho thành viên.
                       </p>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-[#73736D]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-[#5F665D]">
                       <span className="inline-flex items-center gap-1.5">
                         <CalendarClock className="w-3.5 h-3.5" />
                         Thời hạn: {formatDeadlineLabel(round.deadlineAtMs)}
@@ -599,7 +599,7 @@ export function ProjectRoundsManager({
                 </div>
 
                 {!hasValidOptions && round.status === 'draft' && (
-                  <div className="pt-3 border-t border-[#E5E2DA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#73736D]">
+                  <div className="pt-3 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F665D]">
                     <span>
                       Điều kiện mở vòng: Cần có ít nhất 1 phương án logo hợp lệ
                       có ảnh.
@@ -607,7 +607,7 @@ export function ProjectRoundsManager({
                     <button
                       type="button"
                       onClick={() => setManagingOptionsRoundId(round.roundId)}
-                      className="font-medium text-[#536B5D] hover:underline cursor-pointer"
+                      className="font-medium text-[#2E6B55] hover:underline cursor-pointer"
                     >
                       Thêm phương án logo ngay →
                     </button>
@@ -670,8 +670,8 @@ export function ProjectRoundsManager({
           />
 
           {editingRound?.hasResponses && (
-            <div className="rounded-lg border border-[#536B5D]/30 bg-[#EEF2EF] px-3.5 py-3 text-xs text-[#262626] leading-relaxed flex items-start gap-2.5">
-              <Lock className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5" />
+            <div className="rounded-lg border border-[#2E6B55]/30 bg-[#EAF3EE] px-3.5 py-3 text-xs text-[#232924] leading-relaxed flex items-start gap-2.5">
+              <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
               <div>
                 <strong>Vòng này đã có phiếu / góp ý của thành viên.</strong>{' '}
                 Phương thức bình chọn, giới hạn lựa chọn và bộ phương án logo đã
@@ -699,7 +699,7 @@ export function ProjectRoundsManager({
                 </option>
               ))}
             </Select>
-            <p className="text-xs text-[#73736D]">
+            <p className="text-xs text-[#5F665D]">
               {VOTING_METHOD_META[draftMethod].description}
             </p>
           </div>
@@ -725,7 +725,7 @@ export function ProjectRoundsManager({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="round-deadline-input"
-                className="block text-sm font-medium text-[#262626]"
+                className="block text-sm font-medium text-[#232924]"
               >
                 Thời hạn bình chọn (tùy chọn)
               </label>
@@ -733,7 +733,7 @@ export function ProjectRoundsManager({
                 <button
                   type="button"
                   onClick={() => setDraftDeadlineLocal('')}
-                  className="text-xs font-medium text-[#536B5D] hover:underline cursor-pointer"
+                  className="text-xs font-medium text-[#2E6B55] hover:underline cursor-pointer"
                 >
                   Bỏ thời hạn
                 </button>
@@ -744,9 +744,9 @@ export function ProjectRoundsManager({
               type="datetime-local"
               value={draftDeadlineLocal}
               onChange={(event) => setDraftDeadlineLocal(event.target.value)}
-              className="w-full min-h-[44px] rounded-lg bg-[#FFFFFF] border border-[#E5E2DA] px-4 text-[15px] text-[#262626] hover:border-[#CFCAC0] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15"
+              className="w-full min-h-[44px] rounded-lg bg-[#FFFFFF] border border-[#E2DDD0] px-4 text-[15px] text-[#232924] hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15"
             />
-            <p className="text-xs text-[#73736D]">
+            <p className="text-xs text-[#5F665D]">
               Để trống nếu không đặt giới hạn thời gian kết thúc.
             </p>
           </div>
@@ -762,7 +762,7 @@ export function ProjectRoundsManager({
           />
 
           {!editingRound && (
-            <p className="text-xs text-[#73736D] bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-3.5 py-2.5">
+            <p className="text-xs text-[#5F665D] bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-3.5 py-2.5">
               Vòng mới luôn khởi tạo ở trạng thái <strong>Bản nháp</strong> với
               0 phương án logo và chỉ được phép mở bình chọn sau khi có phương
               án logo hợp lệ.
@@ -772,7 +772,7 @@ export function ProjectRoundsManager({
           {formError && (
             <p
               role="alert"
-              className="text-xs text-[#262626] bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-3.5 py-2.5"
+              className="text-xs text-[#232924] bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-3.5 py-2.5"
             >
               {formError}
             </p>
@@ -820,7 +820,7 @@ export function ProjectRoundsManager({
           </>
         }
       >
-        <p className="text-sm text-[#73736D] leading-relaxed">
+        <p className="text-sm text-[#5F665D] leading-relaxed">
           {confirmAction?.type === 'open'
             ? 'Thao tác này dùng Firestore Atomic Transaction để mở vòng này và tự động đóng vòng đang mở trước đó (nếu có) trong cùng dự án.'
             : confirmAction?.type === 'closed'

@@ -11,6 +11,7 @@ import {
   routeToHash,
 } from './utils/router';
 import { MemberHeader } from './components/layout/MemberHeader';
+import { AtmosphericBackdrop } from './components/layout/AtmosphericBackdrop';
 import { AdminSidebar } from './components/layout/AdminSidebar';
 import { AdminHeader } from './components/layout/AdminHeader';
 import { AdminAuthGate } from './components/layout/AdminAuthGate';
@@ -70,7 +71,8 @@ function AdminWorkspace({
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#262626] flex">
+    <div className="relative min-h-screen text-[#232924] flex">
+      <AtmosphericBackdrop />
       <AdminSidebar
         currentPage={route.page}
         isMobileOpen={isAdminSidebarOpen}
@@ -197,7 +199,8 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#262626] flex flex-col">
+    <div className="relative min-h-screen text-[#232924] flex flex-col">
+      <AtmosphericBackdrop />
       <MemberHeader currentRoute={route} onNavigate={navigate} />
 
       <main className="flex-1 pb-10">

@@ -176,14 +176,14 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="text-xs text-[#73736D]">
+          <div className="text-xs text-[#5F665D]">
             Dữ liệu trực tiếp từ Cloud Firestore · Đổi tên giữ nguyên memberId ·
             Ẩn thay vì xóa để bảo toàn lịch sử
           </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
             Thành viên
           </h1>
-          <p className="text-sm text-[#73736D]">
+          <p className="text-sm text-[#5F665D]">
             Thêm, sửa tên, sắp xếp thứ tự hiển thị và ẩn thành viên mà không làm
             mất lịch sử bình chọn.
           </p>
@@ -207,14 +207,14 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
       {pageNotice && (
         <Card
           padding="sm"
-          className="text-sm text-[#262626] bg-[#EEF2EF] border-[#536B5D]/30"
+          className="text-sm text-[#232924] bg-[#EAF3EE] border-[#2E6B55]/30"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="leading-relaxed">{pageNotice}</p>
             <button
               type="button"
               onClick={() => setPageNotice(null)}
-              className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline shrink-0 cursor-pointer"
             >
               Đóng
             </button>
@@ -252,7 +252,7 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
       </div>
 
       {isFiltering && (
-        <p className="text-xs text-[#73736D]">
+        <p className="text-xs text-[#5F665D]">
           Đang bật bộ lọc tìm kiếm — đặt lại về <strong>Tất cả</strong> để sắp
           xếp thứ tự thành viên.
         </p>
@@ -276,7 +276,7 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#FAF9F6] border-b border-[#E5E2DA] text-xs font-medium text-[#73736D]">
+                <tr className="bg-[#F7F5EE] border-b border-[#E2DDD0] text-xs font-medium text-[#5F665D]">
                   <th className="py-3.5 px-4 whitespace-nowrap w-20">Thứ tự</th>
                   <th className="py-3.5 px-4">Tên hiển thị</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">
@@ -289,20 +289,20 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E2DA] text-sm">
+              <tbody className="divide-y divide-[#E2DDD0] text-sm">
                 {filteredMembers.map((member, index) => {
                   const isBusy = busyMemberId === member.memberId;
                   return (
                     <tr
                       key={member.memberId}
                       className={[
-                        'hover:bg-[#FAF9F6]/70 transition-colors',
+                        'hover:bg-[#F7F5EE]/70 transition-colors',
                         !member.active ? 'opacity-70' : '',
                       ].join(' ')}
                     >
                       <td className="py-4 px-4 whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
-                          <span className="text-xs text-[#73736D] tabular-nums w-6">
+                          <span className="text-xs text-[#5F665D] tabular-nums w-6">
                             {index + 1}
                           </span>
                           {!isFiltering && (
@@ -313,7 +313,7 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
                                 onClick={() => handleMoveMember(index, -1)}
                                 aria-label={`Đưa ${member.displayName} lên trên`}
                                 title="Đưa lên trên"
-                                className="p-1.5 rounded-md text-[#73736D] hover:text-[#262626] hover:bg-[#EFECE5] disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                                className="p-1.5 rounded-md text-[#5F665D] hover:text-[#232924] hover:bg-[#EAE6D9] disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -325,7 +325,7 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
                                 onClick={() => handleMoveMember(index, 1)}
                                 aria-label={`Đưa ${member.displayName} xuống dưới`}
                                 title="Đưa xuống dưới"
-                                className="p-1.5 rounded-md text-[#73736D] hover:text-[#262626] hover:bg-[#EFECE5] disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                                className="p-1.5 rounded-md text-[#5F665D] hover:text-[#232924] hover:bg-[#EAE6D9] disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -333,21 +333,21 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
                           )}
                         </div>
                       </td>
-                      <td className="py-4 px-4 font-medium text-[#262626]">
+                      <td className="py-4 px-4 font-medium text-[#232924]">
                         {member.displayName}
                       </td>
-                      <td className="py-4 px-4 font-mono text-xs text-[#73736D] whitespace-nowrap">
+                      <td className="py-4 px-4 font-mono text-xs text-[#5F665D] whitespace-nowrap">
                         {member.memberId}
                       </td>
-                      <td className="py-4 px-4 text-xs text-[#73736D] whitespace-nowrap">
+                      <td className="py-4 px-4 text-xs text-[#5F665D] whitespace-nowrap">
                         {member.isPreset ? 'Khởi tạo ban đầu' : 'Mới thêm'}
                       </td>
                       <td className="py-4 px-4 text-xs whitespace-nowrap">
                         <span
                           className={
                             member.active
-                              ? 'text-[#536B5D] font-medium'
-                              : 'text-[#73736D]'
+                              ? 'text-[#2E6B55] font-medium'
+                              : 'text-[#5F665D]'
                           }
                         >
                           {member.active ? 'Đang hiển thị' : 'Đã ẩn'}
@@ -442,7 +442,7 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
           {addError && (
             <p
               role="alert"
-              className="text-xs text-[#262626] bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-3.5 py-2.5"
+              className="text-xs text-[#232924] bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-3.5 py-2.5"
             >
               {addError}
             </p>
@@ -512,7 +512,7 @@ export function AdminMembersPage({ members, loading }: AdminMembersPageProps) {
           {editError && (
             <p
               role="alert"
-              className="text-xs text-[#262626] bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-3.5 py-2.5"
+              className="text-xs text-[#232924] bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-3.5 py-2.5"
             >
               {editError}
             </p>

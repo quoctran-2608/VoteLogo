@@ -558,22 +558,22 @@ export function RoundOptionsManager({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#73736D] hover:text-[#262626] self-start cursor-pointer min-h-[36px]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5F665D] hover:text-[#232924] self-start cursor-pointer min-h-[36px]"
         >
           <ArrowLeft className="w-4 h-4" />
           Quay lại danh sách vòng — {project.name}
         </button>
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E2DA] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DDD0] pb-5">
           <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#73736D] tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D] tabular-nums">
               <span>Phương án logo theo vòng</span>
               <span aria-hidden="true">·</span>
               <span
                 className={
                   round.status === 'open'
-                    ? 'text-[#536B5D] font-semibold'
-                    : 'font-medium text-[#262626]'
+                    ? 'text-[#2E6B55] font-semibold'
+                    : 'font-medium text-[#232924]'
                 }
               >
                 {ROUND_STATUS_LABELS[round.status]}
@@ -581,10 +581,10 @@ export function RoundOptionsManager({
               <span aria-hidden="true">·</span>
               <span>{validOptionCount} phương án hợp lệ (có ảnh)</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+            <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
               {round.name}
             </h1>
-            <p className="text-sm text-[#73736D]">
+            <p className="text-sm text-[#5F665D]">
               Mỗi phương án có mã cố định (A, B, C…), ảnh đại diện và tối đa{' '}
               {MAX_OPTION_IMAGES} ảnh biến thể/mockup (PNG, JPG, WebP · ≤ 5 MB/ảnh)
               qua Cloudinary Signed Upload.
@@ -612,15 +612,15 @@ export function RoundOptionsManager({
       {isResponseLocked && (
         <Card
           padding="md"
-          className="bg-[#EEF2EF] border-[#536B5D]/35 text-sm text-[#262626]"
+          className="bg-[#EAF3EE] border-[#2E6B55]/35 text-sm text-[#232924]"
         >
           <div className="flex items-start gap-2.5">
-            <Lock className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5" />
+            <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="font-semibold">
                 Vòng này đã có phiếu / góp ý của thành viên — thiết kế đã được khóa
               </p>
-              <p className="text-xs text-[#595953] leading-relaxed">
+              <p className="text-xs text-[#495249] leading-relaxed">
                 Để bảo vệ tính toàn vẹn của phiếu đã gửi (kiểm tra bởi Firestore
                 Security Rules), hệ thống khóa việc thêm/ẩn phương án, đổi thứ tự
                 và thay đổi hình ảnh. Bạn vẫn có thể sửa lỗi chính tả nhẹ ở tên
@@ -637,16 +637,16 @@ export function RoundOptionsManager({
         (cloudinaryStatusError || !cloudinaryStatus?.configured) && (
           <Card
             padding="md"
-            className="bg-[#FAF9F6] border-[#C9A86A]/60 space-y-3"
+            className="bg-[#F7F5EE] border-[#B87D2A]/60 space-y-3"
           >
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-5 h-5 text-[#8A6220] shrink-0 mt-0.5" />
+                <AlertCircle className="w-5 h-5 text-[#8F5D14] shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold text-[#262626]">
+                  <h2 className="text-sm font-semibold text-[#232924]">
                     Chưa kết nối Cloudinary Free (Signed Upload)
                   </h2>
-                  <p className="text-xs text-[#73736D] leading-relaxed">
+                  <p className="text-xs text-[#5F665D] leading-relaxed">
                     {cloudinaryStatusError
                       ? cloudinaryStatusError
                       : 'Hệ thống không giả lập tải ảnh khi thiếu cấu hình máy chủ. Vui lòng khai báo đủ 3 biến bí mật (Secrets) trên máy chủ trong AI Studio để kích hoạt tải ảnh thật:'}
@@ -664,11 +664,11 @@ export function RoundOptionsManager({
             </div>
 
             {!cloudinaryStatusError && cloudinaryStatus && (
-              <div className="rounded-lg bg-[#FFFFFF] border border-[#E5E2DA] p-3.5 space-y-2 text-xs text-[#262626]">
+              <div className="rounded-lg bg-[#FFFFFF] border border-[#E2DDD0] p-3.5 space-y-2 text-xs text-[#232924]">
                 <div className="font-medium">
                   Biến Secrets cần thiết (chỉ đọc trên server, không lộ ra trình duyệt):
                 </div>
-                <ul className="space-y-1 font-mono text-[12px] text-[#536B5D]">
+                <ul className="space-y-1 font-mono text-[12px] text-[#2E6B55]">
                   {(
                     cloudinaryStatus.missing.length > 0
                       ? cloudinaryStatus.missing
@@ -681,7 +681,7 @@ export function RoundOptionsManager({
                     <li key={secretName}>• {secretName}</li>
                   ))}
                 </ul>
-                <p className="text-[#73736D] leading-relaxed pt-1">
+                <p className="text-[#5F665D] leading-relaxed pt-1">
                   Mở bảng <strong>Secrets</strong> trong AI Studio, thêm 3 khóa lấy từ{' '}
                   <strong>Cloudinary Dashboard → Settings → API Keys</strong> (gói
                   Free), sau đó tải lại trang để bắt đầu tải ảnh lên.
@@ -692,7 +692,7 @@ export function RoundOptionsManager({
         )}
 
       {!checkingCloudinary && cloudinaryStatus?.configured && (
-        <div className="flex items-center gap-2 text-xs text-[#536B5D]">
+        <div className="flex items-center gap-2 text-xs text-[#2E6B55]">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>
             Cloudinary Signed Upload đã sẵn sàng trên máy chủ (PNG, JPG, WebP ·
@@ -705,14 +705,14 @@ export function RoundOptionsManager({
       {feedbackNotice && (
         <Card
           padding="sm"
-          className="text-sm text-[#262626] bg-[#EEF2EF] border-[#536B5D]/30"
+          className="text-sm text-[#232924] bg-[#EAF3EE] border-[#2E6B55]/30"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="leading-relaxed">{feedbackNotice}</p>
             <button
               type="button"
               onClick={() => setFeedbackNotice(null)}
-              className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 cursor-pointer"
+              className="text-xs font-medium text-[#2E6B55] hover:underline shrink-0 cursor-pointer"
             >
               Đóng
             </button>
@@ -721,7 +721,7 @@ export function RoundOptionsManager({
       )}
 
       {loadError && (
-        <Card padding="sm" className="text-sm text-[#262626] bg-[#FAF9F6]">
+        <Card padding="sm" className="text-sm text-[#232924] bg-[#F7F5EE]">
           {loadError}
         </Card>
       )}
@@ -755,7 +755,7 @@ export function RoundOptionsManager({
                   !option.active ? 'opacity-65' : '',
                 ].join(' ')}
               >
-                <div className="border-b border-[#E5E2DA] bg-[#F7F5F0]">
+                <div className="border-b border-[#E2DDD0] bg-[#F2EFE6]">
                   <SpecimenImage
                     src={
                       option.coverImageUrl
@@ -781,8 +781,8 @@ export function RoundOptionsManager({
                         className={[
                           'w-12 h-10 rounded border overflow-hidden shrink-0 bg-[#FFFFFF] flex items-center justify-center p-0.5',
                           img.isCover
-                            ? 'border-[#536B5D]'
-                            : 'border-[#E5E2DA]',
+                            ? 'border-[#2E6B55]'
+                            : 'border-[#E2DDD0]',
                         ].join(' ')}
                         title={img.caption || (img.isCover ? 'Ảnh đại diện' : 'Ảnh biến thể')}
                       >
@@ -796,7 +796,7 @@ export function RoundOptionsManager({
                       </div>
                     ))}
                     {option.images.length > 5 && (
-                      <span className="text-xs text-[#73736D] tabular-nums shrink-0">
+                      <span className="text-xs text-[#5F665D] tabular-nums shrink-0">
                         +{option.images.length - 5}
                       </span>
                     )}
@@ -805,8 +805,8 @@ export function RoundOptionsManager({
 
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#73736D] tabular-nums">
-                      <span className="font-semibold text-[#536B5D]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D] tabular-nums">
+                      <span className="font-semibold text-[#2E6B55]">
                         Phương án {option.code}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -816,7 +816,7 @@ export function RoundOptionsManager({
                       {!option.active && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-[#8A6220] font-medium">
+                          <span className="text-[#8F5D14] font-medium">
                             Đang ẩn
                           </span>
                         </>
@@ -824,40 +824,40 @@ export function RoundOptionsManager({
                       {!hasImages && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-[#8A6220]">Chưa có ảnh</span>
+                          <span className="text-[#8F5D14]">Chưa có ảnh</span>
                         </>
                       )}
                     </div>
 
-                    <h2 className="text-base font-semibold text-[#262626]">
+                    <h2 className="text-base font-semibold text-[#232924]">
                       {option.conceptName || `Phương án ${option.code}`}
                     </h2>
 
                     {option.description ? (
-                      <p className="text-sm text-[#73736D] leading-relaxed line-clamp-3 whitespace-pre-line">
+                      <p className="text-sm text-[#5F665D] leading-relaxed line-clamp-3 whitespace-pre-line">
                         {option.description}
                       </p>
                     ) : (
-                      <p className="text-xs text-[#9A9890]">
+                      <p className="text-xs text-[#8C9187]">
                         Chưa nhập mô tả ý tưởng cho phương án này.
                       </p>
                     )}
 
                     {option.clonedFromOptionId && (
-                      <p className="text-[11px] text-[#73736D] pt-1">
+                      <p className="text-[11px] text-[#5F665D] pt-1">
                         Nhân bản từ vòng trước · Tái sử dụng URL ảnh gốc
                       </p>
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-[#E5E2DA] flex flex-wrap items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={index === 0 || isBusy || isResponseLocked}
                         onClick={() => void handleReorderOption(index, -1)}
                         aria-label={`Đưa Phương án ${option.code} lên trước`}
-                        className="w-9 h-9 rounded-lg border border-[#E5E2DA] flex items-center justify-center text-[#73736D] hover:text-[#262626] hover:bg-[#FAF9F6] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        className="w-9 h-9 rounded-lg border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#232924] hover:bg-[#F7F5EE] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                       >
                         <ArrowUp className="w-4 h-4" />
                       </button>
@@ -870,7 +870,7 @@ export function RoundOptionsManager({
                         }
                         onClick={() => void handleReorderOption(index, 1)}
                         aria-label={`Đưa Phương án ${option.code} xuống sau`}
-                        className="w-9 h-9 rounded-lg border border-[#E5E2DA] flex items-center justify-center text-[#73736D] hover:text-[#262626] hover:bg-[#FAF9F6] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        className="w-9 h-9 rounded-lg border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#232924] hover:bg-[#F7F5EE] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                       >
                         <ArrowDown className="w-4 h-4" />
                       </button>
@@ -952,12 +952,12 @@ export function RoundOptionsManager({
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
             <div className="md:col-span-3 space-y-1.5">
-              <label className="block text-sm font-medium text-[#262626]">
+              <label className="block text-sm font-medium text-[#232924]">
                 Mã cố định
               </label>
-              <div className="min-h-[44px] rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-4 flex items-center justify-between text-[15px] font-semibold text-[#536B5D]">
+              <div className="min-h-[44px] rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-4 flex items-center justify-between text-[15px] font-semibold text-[#2E6B55]">
                 <span>Phương án {draftCode}</span>
-                <span className="text-[11px] font-normal text-[#73736D]">
+                <span className="text-[11px] font-normal text-[#5F665D]">
                   Cố định
                 </span>
               </div>
@@ -986,25 +986,25 @@ export function RoundOptionsManager({
           />
 
           {/* Multi-image Signed Upload Section */}
-          <div className="space-y-3 pt-2 border-t border-[#E5E2DA]">
+          <div className="space-y-3 pt-2 border-t border-[#E2DDD0]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-[#262626]">
+                <h3 className="text-sm font-semibold text-[#232924]">
                   Ảnh đại diện, biến thể &amp; mockup
                 </h3>
-                <p className="text-xs text-[#73736D]">
+                <p className="text-xs text-[#5F665D]">
                   Ảnh đầu tiên mặc định là ảnh đại diện. Hỗ trợ PNG, JPG, WebP ·
                   tối đa 5 MB/ảnh · tối đa {MAX_OPTION_IMAGES} ảnh/phương án.
                 </p>
               </div>
-              <span className="text-xs font-medium text-[#536B5D] tabular-nums">
+              <span className="text-xs font-medium text-[#2E6B55] tabular-nums">
                 {draftImages.length} / {MAX_OPTION_IMAGES} ảnh
               </span>
             </div>
 
             {isResponseLocked ? (
-              <div className="rounded-xl border border-[#536B5D]/30 bg-[#EEF2EF] px-4 py-3 text-xs text-[#262626] leading-relaxed flex items-start gap-2.5">
-                <Lock className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5" />
+              <div className="rounded-xl border border-[#2E6B55]/30 bg-[#EAF3EE] px-4 py-3 text-xs text-[#232924] leading-relaxed flex items-start gap-2.5">
+                <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
                 <span>
                   Vòng này đã có phản hồi của thành viên nên hình ảnh phương án
                   đã được khóa (chỉ xem). Bạn vẫn có thể sửa nhẹ tên concept và
@@ -1012,12 +1012,12 @@ export function RoundOptionsManager({
                 </span>
               </div>
             ) : !cloudinaryStatus?.configured ? (
-              <div className="rounded-xl border border-dashed border-[#C9A86A] bg-[#FAF9F6] p-5 text-center space-y-2">
-                <AlertCircle className="w-6 h-6 text-[#8A6220] mx-auto" />
-                <div className="text-sm font-medium text-[#262626]">
+              <div className="rounded-xl border border-dashed border-[#B87D2A] bg-[#F7F5EE] p-5 text-center space-y-2">
+                <AlertCircle className="w-6 h-6 text-[#8F5D14] mx-auto" />
+                <div className="text-sm font-medium text-[#232924]">
                   Chưa cấu hình Cloudinary Secrets trên máy chủ
                 </div>
-                <p className="text-xs text-[#73736D] max-w-lg mx-auto leading-relaxed">
+                <p className="text-xs text-[#5F665D] max-w-lg mx-auto leading-relaxed">
                   Vui lòng cấu hình{' '}
                   <span className="font-mono">CLOUDINARY_CLOUD_NAME</span>,{' '}
                   <span className="font-mono">CLOUDINARY_API_KEY</span> và{' '}
@@ -1036,8 +1036,8 @@ export function RoundOptionsManager({
                 className={[
                   'rounded-xl border-2 border-dashed p-5 text-center transition-colors space-y-3',
                   isDragOver
-                    ? 'border-[#536B5D] bg-[#EEF2EF]'
-                    : 'border-[#D9D5CC] bg-[#FAF9F6]',
+                    ? 'border-[#2E6B55] bg-[#EAF3EE]'
+                    : 'border-[#D6CFC0] bg-[#F7F5EE]',
                   draftImages.length >= MAX_OPTION_IMAGES
                     ? 'opacity-60 pointer-events-none'
                     : '',
@@ -1056,12 +1056,12 @@ export function RoundOptionsManager({
                     event.target.value = '';
                   }}
                 />
-                <UploadCloud className="w-6 h-6 text-[#536B5D] mx-auto" />
+                <UploadCloud className="w-6 h-6 text-[#2E6B55] mx-auto" />
                 <div className="space-y-1">
-                  <p className="text-sm font-medium text-[#262626]">
+                  <p className="text-sm font-medium text-[#232924]">
                     Kéo thả nhiều ảnh vào đây hoặc chọn tệp từ thiết bị
                   </p>
-                  <p className="text-xs text-[#73736D]">
+                  <p className="text-xs text-[#5F665D]">
                     PNG, JPG, WebP · Tối đa 5 MB mỗi tệp · Còn lại{' '}
                     {Math.max(0, MAX_OPTION_IMAGES - draftImages.length)} vị trí
                   </p>
@@ -1084,18 +1084,18 @@ export function RoundOptionsManager({
                 {uploadQueue.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] px-3.5 py-2.5 space-y-1.5"
+                    className="rounded-lg border border-[#E2DDD0] bg-[#FFFFFF] px-3.5 py-2.5 space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0 truncate font-medium text-[#262626]">
+                      <div className="min-w-0 truncate font-medium text-[#232924]">
                         {item.fileName}{' '}
-                        <span className="font-normal text-[#73736D] tabular-nums">
+                        <span className="font-normal text-[#5F665D] tabular-nums">
                           ({formatFileSizeLabel(item.fileSize)})
                         </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {item.status === 'uploading' ? (
-                          <span className="text-[#536B5D] font-medium tabular-nums">
+                          <span className="text-[#2E6B55] font-medium tabular-nums">
                             {item.progress}%
                           </span>
                         ) : (
@@ -1103,7 +1103,7 @@ export function RoundOptionsManager({
                             <button
                               type="button"
                               onClick={() => handleRetryQueueItem(item)}
-                              className="inline-flex items-center gap-1 text-[#536B5D] font-medium hover:underline cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[#2E6B55] font-medium hover:underline cursor-pointer"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               Thử lại
@@ -1112,7 +1112,7 @@ export function RoundOptionsManager({
                               type="button"
                               onClick={() => handleDismissQueueItem(item.id)}
                               aria-label="Xóa khỏi hàng đợi"
-                              className="text-[#73736D] hover:text-[#262626] cursor-pointer"
+                              className="text-[#5F665D] hover:text-[#232924] cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1122,14 +1122,14 @@ export function RoundOptionsManager({
                     </div>
 
                     {item.status === 'uploading' ? (
-                      <div className="h-1.5 w-full rounded-full bg-[#EFECE5] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-[#EAE6D9] overflow-hidden">
                         <div
-                          className="h-full bg-[#536B5D] transition-all duration-150"
+                          className="h-full bg-[#2E6B55] transition-all duration-150"
                           style={{ width: `${item.progress}%` }}
                         />
                       </div>
                     ) : (
-                      <p className="text-xs text-[#9B3B2E]">
+                      <p className="text-xs text-[#A63429]">
                         {item.errorMessage || 'Tải ảnh thất bại.'}
                       </p>
                     )}
@@ -1147,11 +1147,11 @@ export function RoundOptionsManager({
                     className={[
                       'rounded-xl border overflow-hidden bg-[#FFFFFF] flex flex-col',
                       img.isCover
-                        ? 'border-[#536B5D] ring-1 ring-[#536B5D]/20'
-                        : 'border-[#E5E2DA]',
+                        ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]/20'
+                        : 'border-[#E2DDD0]',
                     ].join(' ')}
                   >
-                    <div className="relative border-b border-[#E5E2DA]">
+                    <div className="relative border-b border-[#E2DDD0]">
                       <SpecimenImage
                         src={getCloudinaryThumbnailUrl(img.secureUrl, 480)}
                         alt={img.caption || `Ảnh ${idx + 1} - Phương án ${draftCode}`}
@@ -1166,8 +1166,8 @@ export function RoundOptionsManager({
                           className={[
                             'absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer',
                             img.isCover
-                              ? 'bg-[#536B5D] text-[#FFFFFF] border-[#536B5D]'
-                              : 'bg-[#FFFFFF]/95 text-[#262626] border-[#E5E2DA] hover:border-[#536B5D]',
+                              ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55]'
+                              : 'bg-[#FFFFFF]/95 text-[#232924] border-[#E2DDD0] hover:border-[#2E6B55]',
                           ].join(' ')}
                         >
                           <Star
@@ -1178,7 +1178,7 @@ export function RoundOptionsManager({
                         </button>
                       ) : (
                         img.isCover && (
-                          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium bg-[#536B5D] text-[#FFFFFF]">
+                          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium bg-[#2E6B55] text-[#FFFFFF]">
                             <Star className="w-3.5 h-3.5" fill="currentColor" />
                             Ảnh đại diện
                           </span>
@@ -1187,7 +1187,7 @@ export function RoundOptionsManager({
                     </div>
 
                     <div className="p-3 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#73736D] tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5F665D] tabular-nums">
                         <span>
                           #{idx + 1} · {img.format.toUpperCase()}
                           {img.width > 0 && img.height > 0
@@ -1204,7 +1204,7 @@ export function RoundOptionsManager({
                               disabled={idx === 0}
                               onClick={() => handleMoveDraftImage(idx, -1)}
                               aria-label="Di chuyển ảnh sang trái"
-                              className="w-7 h-7 rounded border border-[#E5E2DA] flex items-center justify-center text-[#73736D] hover:text-[#262626] disabled:opacity-35 cursor-pointer"
+                              className="w-7 h-7 rounded border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#232924] disabled:opacity-35 cursor-pointer"
                             >
                               <ArrowLeft className="w-3.5 h-3.5" />
                             </button>
@@ -1213,7 +1213,7 @@ export function RoundOptionsManager({
                               disabled={idx === draftImages.length - 1}
                               onClick={() => handleMoveDraftImage(idx, 1)}
                               aria-label="Di chuyển ảnh sang phải"
-                              className="w-7 h-7 rounded border border-[#E5E2DA] flex items-center justify-center text-[#73736D] hover:text-[#262626] disabled:opacity-35 cursor-pointer"
+                              className="w-7 h-7 rounded border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#232924] disabled:opacity-35 cursor-pointer"
                             >
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
@@ -1222,7 +1222,7 @@ export function RoundOptionsManager({
                               onClick={() => handleDetachDraftImage(img.id)}
                               aria-label="Gỡ ảnh khỏi phương án"
                               title="Gỡ ảnh khỏi phương án (không ghi đè/xóa ảnh lịch sử)"
-                              className="w-7 h-7 rounded border border-[#E5E2DA] flex items-center justify-center text-[#73736D] hover:text-[#9B3B2E] cursor-pointer"
+                              className="w-7 h-7 rounded border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#A63429] cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1239,7 +1239,7 @@ export function RoundOptionsManager({
                           handleUpdateDraftCaption(img.id, event.target.value)
                         }
                         placeholder="Chú thích ảnh (ví dụ: Phiên bản đơn sắc, Mockup bìa sách...)"
-                        className="w-full min-h-[38px] rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3 text-xs text-[#262626] placeholder:text-[#9A9890] focus:bg-[#FFFFFF] focus:border-[#536B5D] focus:outline-none disabled:opacity-70"
+                        className="w-full min-h-[38px] rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3 text-xs text-[#232924] placeholder:text-[#8C9187] focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none disabled:opacity-70"
                       />
                     </div>
                   </div>
@@ -1251,7 +1251,7 @@ export function RoundOptionsManager({
           {formError && (
             <p
               role="alert"
-              className="text-xs text-[#262626] bg-[#FAF9F6] border border-[#E5E2DA] rounded-lg px-3.5 py-2.5"
+              className="text-xs text-[#232924] bg-[#F7F5EE] border border-[#E2DDD0] rounded-lg px-3.5 py-2.5"
             >
               {formError}
             </p>

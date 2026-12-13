@@ -39,16 +39,16 @@ export class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#FAF9F6] text-[#262626] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[#F7F5EE] text-[#232924] flex items-center justify-center p-6">
           <Card padding="lg" className="max-w-lg w-full space-y-5">
-            <div className="w-11 h-11 rounded-xl bg-[#FAF9F6] border border-[#E5E2DA] flex items-center justify-center text-[#536B5D]">
+            <div className="w-11 h-11 rounded-xl bg-[#F7F5EE] border border-[#E2DDD0] flex items-center justify-center text-[#2E6B55]">
               <AlertTriangle className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-2">
-              <h1 className="text-xl font-semibold text-[#262626]">
+              <h1 className="text-xl font-semibold text-[#232924]">
                 Không thể hiển thị nội dung lúc này
               </h1>
-              <p className="text-sm text-[#73736D] leading-relaxed">
+              <p className="text-sm text-[#5F665D] leading-relaxed">
                 Đã xảy ra sự cố kết nối hoặc phân quyền dữ liệu. Bạn có thể tải
                 lại trang để tiếp tục.
               </p>

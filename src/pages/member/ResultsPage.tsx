@@ -214,14 +214,14 @@ export function ResultsPage({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8">
       {/* Compact Heading */}
-      <div className="pb-5 border-b border-[#E5E2DA] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="pb-5 border-b border-[#E2DDD0] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
             Kết quả — {project.name}
           </h1>
           {selectedRound && (
-            <div className="text-sm text-[#73736D] flex flex-wrap items-center gap-2">
-              <span className="font-medium text-[#262626]">
+            <div className="text-sm text-[#5F665D] flex flex-wrap items-center gap-2">
+              <span className="font-medium text-[#232924]">
                 {selectedRound.name}
               </span>
               <span aria-hidden="true">·</span>
@@ -302,7 +302,7 @@ export function ResultsPage({
       ) : publishedError ? (
         <div
           role="alert"
-          className="bg-[#FDF4F3] border border-[#EBCAC6] rounded-xl p-4 flex items-start gap-3 text-sm text-[#8F2D22]"
+          className="bg-[#FDF2F1] border border-[#F0C6C2] rounded-xl p-4 flex items-start gap-3 text-sm text-[#A63429]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <p>{publishedError}</p>
@@ -326,11 +326,11 @@ export function ResultsPage({
 
           {/* 6-KPI Summary Grid */}
           <section className="space-y-3">
-            <h2 className="text-base font-semibold text-[#262626]">
+            <h2 className="text-base font-semibold text-[#232924]">
               Tổng quan tham gia
             </h2>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden">
               {[
                 {
                   label: 'Tham gia',
@@ -366,7 +366,7 @@ export function ResultsPage({
                 <div
                   key={metric.label}
                   className={[
-                    'p-4 sm:p-5 border-[#E5E2DA]',
+                    'p-4 sm:p-5 border-[#E2DDD0]',
                     idx % 2 === 1 ? 'border-l md:border-l-0' : '',
                     idx >= 2 ? 'border-t md:border-t-0' : '',
                     idx % 3 !== 0 ? 'md:border-l xl:border-l-0' : '',
@@ -374,11 +374,11 @@ export function ResultsPage({
                     idx > 0 ? 'xl:border-l' : '',
                   ].join(' ')}
                 >
-                  <div className="text-xs text-[#73736D]">{metric.label}</div>
+                  <div className="text-xs text-[#5F665D]">{metric.label}</div>
                   <div
                     className={[
                       'mt-1.5 text-2xl sm:text-3xl font-semibold tabular-nums',
-                      metric.accent ? 'text-[#536B5D]' : 'text-[#262626]',
+                      metric.accent ? 'text-[#2E6B55]' : 'text-[#232924]',
                     ].join(' ')}
                   >
                     {metric.value}
@@ -401,8 +401,8 @@ export function ResultsPage({
               <FeedbackDirectory analytics={publishedAnalytics} />
             </>
           ) : (
-            <div className="flex items-center gap-2 text-xs sm:text-sm text-[#73736D]">
-              <Eye className="w-4 h-4 text-[#536B5D] shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-[#5F665D]">
+              <Eye className="w-4 h-4 text-[#2E6B55] shrink-0" aria-hidden="true" />
               <span>
                 Chế độ tổng hợp: danh tính người bình chọn và góp ý riêng được
                 giữ kín.
@@ -422,13 +422,13 @@ export function ResultsPage({
           onClick={() => setPreviewOption(null)}
         >
           <div
-            className="w-full max-w-xl bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden"
+            className="w-full max-w-xl bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#E5E2DA] flex items-center justify-between gap-4">
+            <div className="px-5 py-4 border-b border-[#E2DDD0] flex items-center justify-between gap-4">
               <h3
                 id="member-result-preview-title"
-                className="text-base font-semibold text-[#262626] truncate"
+                className="text-base font-semibold text-[#232924] truncate"
               >
                 Phương án {previewOption.code}
                 {previewOption.conceptName
@@ -439,14 +439,14 @@ export function ResultsPage({
                 type="button"
                 onClick={() => setPreviewOption(null)}
                 aria-label="Đóng"
-                className="p-1.5 text-[#73736D] hover:text-[#262626] rounded-lg cursor-pointer"
+                className="p-1.5 text-[#5F665D] hover:text-[#232924] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5">
-              <div className="rounded-lg overflow-hidden border border-[#E5E2DA]">
+              <div className="rounded-lg overflow-hidden border border-[#E2DDD0]">
                 <SpecimenImage
                   src={
                     previewOption.coverImageUrl

@@ -2,15 +2,17 @@
 
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --color-canvas: #FAF9F6;
-  --color-surface: #FFFFFF;
-  --color-ink: #262626;
-  --color-muted: #73736D;
-  --color-accent: #536B5D;
-  --color-accent-hover: #44594D;
-  --color-accent-soft: #EEF2EF;
-  --color-border: #E5E2DA;
-  --color-border-strong: #CFCAC0;
+  --color-canvas: #F7F5EE;
+  --color-surface: #FFFDF9;
+  --color-ink: #232924;
+  --color-muted: #5F665D;
+  --color-accent: #2E6B55;
+  --color-accent-hover: #225341;
+  --color-accent-soft: #EAF3EE;
+  --color-gold: #B87D2A;
+  --color-gold-soft: #FBF3E4;
+  --color-border: #E2DDD0;
+  --color-border-strong: #C8C0AE;
 }
 
 @layer base {
@@ -28,6 +30,11 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     line-height: 1.6;
+  }
+
+  ::selection {
+    background-color: #DCECE4;
+    color: #232924;
   }
 
   h1, h2, h3, h4 {

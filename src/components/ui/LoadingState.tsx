@@ -14,10 +14,10 @@ export function LoadingSpinner({
       aria-live="polite"
     >
       <Loader2
-        className="w-6 h-6 text-[#536B5D] animate-spin"
+        className="w-6 h-6 text-[#2E6B55] animate-spin"
         aria-hidden="true"
       />
-      <p className="mt-3 text-sm text-[#73736D]">{label}</p>
+      <p className="mt-3 text-sm text-[#5F665D]">{label}</p>
     </div>
   );
 }
@@ -32,14 +32,14 @@ export function GallerySkeleton({ count = 3 }: { count?: number }) {
       {Array.from({ length: count }).map((_, index) => (
         <div
           key={index}
-          className="bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl overflow-hidden animate-pulse"
+          className="bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden animate-pulse"
         >
-          <div className="aspect-[4/3] bg-[#EFECE5]" />
+          <div className="aspect-[4/3] bg-[#EAE6D9]" />
           <div className="p-5 space-y-3">
-            <div className="h-3.5 w-28 bg-[#EFECE5] rounded" />
-            <div className="h-5 w-44 bg-[#EFECE5] rounded" />
-            <div className="h-4 w-full bg-[#F5F3EE] rounded" />
-            <div className="pt-2 h-11 w-full bg-[#EFECE5] rounded-lg" />
+            <div className="h-3.5 w-28 bg-[#EAE6D9] rounded" />
+            <div className="h-5 w-44 bg-[#EAE6D9] rounded" />
+            <div className="h-4 w-full bg-[#F2EFE6] rounded" />
+            <div className="pt-2 h-11 w-full bg-[#EAE6D9] rounded-lg" />
           </div>
         </div>
       ))}
@@ -50,20 +50,20 @@ export function GallerySkeleton({ count = 3 }: { count?: number }) {
 export function TableSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div
-      className="bg-[#FFFFFF] border border-[#E5E2DA] rounded-xl divide-y divide-[#E5E2DA] animate-pulse"
+      className="bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl divide-y divide-[#E2DDD0] animate-pulse"
       aria-busy="true"
       aria-label="Đang tải bảng dữ liệu"
     >
-      <div className="px-5 py-3.5 bg-[#FAF9F6] flex gap-6">
+      <div className="px-5 py-3.5 bg-[#F7F5EE] flex gap-6">
         <div className="h-3.5 w-32 bg-[#E8E5DD] rounded" />
         <div className="h-3.5 w-24 bg-[#E8E5DD] rounded hidden sm:block" />
         <div className="h-3.5 w-20 bg-[#E8E5DD] rounded ml-auto" />
       </div>
       {Array.from({ length: rows }).map((_, index) => (
         <div key={index} className="px-5 py-4 flex items-center gap-6">
-          <div className="h-4 w-40 bg-[#EFECE5] rounded" />
-          <div className="h-4 w-28 bg-[#F5F3EE] rounded hidden sm:block" />
-          <div className="h-4 w-16 bg-[#EFECE5] rounded ml-auto" />
+          <div className="h-4 w-40 bg-[#EAE6D9] rounded" />
+          <div className="h-4 w-28 bg-[#F2EFE6] rounded hidden sm:block" />
+          <div className="h-4 w-16 bg-[#EAE6D9] rounded ml-auto" />
         </div>
       ))}
     </div>
