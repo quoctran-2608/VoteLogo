@@ -1087,7 +1087,19 @@ export async function updateProjectByAdmin(
   };
 
   if (updates.coverImageUrl !== undefined) {
-    payload.coverImageUrl = updates.coverImageUrl;
+    const trimmedCover = updates.coverImageUrl.trim();
+    if (trimmedCover === '') {
+      payload.coverImageUrl = '';
+    } else {
+      const urlCheck = validateHttpsImageUrl(trimmedCover);
+      if (!urlCheck.valid) {
+        return {
+          ok: false,
+          error: urlCheck.error ?? 'Đường dẫn ảnh đại diện dự án không hợp lệ.',
+        };
+      }
+      payload.coverImageUrl = urlCheck.url;
+    }
   }
   if (updates.logoCount !== undefined) {
     payload.logoCount = Math.max(0, Math.min(500, updates.logoCount));
@@ -2841,16 +2853,89 @@ export async function reorderLogosByAdmin(
   }
 }
 
+export interface ProjectCoverCandidate {
+  optionId: string;
+  roundId: string;
+  roundName: string;
+  roundNumber: number;
+  code: string;
+  conceptName: string;
+  coverImageUrl: string;
+}
+
+/**
+ * Fetches logo options (with images) across a project's rounds so Admin can
+ * pick any logo option as the project's representative cover image.
+ */
+export async function fetchProjectCoverCandidatesForAdmin(
+  projectId: string
+): Promise<ProjectCoverCandidate[]> {
+  try {
+    const roundsSnap = await getDocs(
+      query(collection(db, 'projects', projectId, 'rounds'), limit(20))
+    );
+    const rounds = sortRounds(
+      roundsSnap.docs.map((d) =>
+        mapVotingRoundDoc(d.id, projectId, d.data() as Record<string, unknown>)
+      )
+    );
+
+    const perRoundLists = await Promise.all(
+      rounds.map(async (round) => {
+        const optSnap = await getDocs(
+          query(
+            collection(db, 'projects', projectId, 'rounds', round.roundId, 'options'),
+            limit(50)
+          )
+        );
+        return sortLogoOptions(
+          optSnap.docs.map((d) =>
+            mapLogoOptionDoc(
+              d.id,
+              projectId,
+              round.roundId,
+              d.data() as Record<string, unknown>
+            )
+          )
+        )
+          .filter((opt) => Boolean(opt.coverImageUrl))
+          .map((opt) => ({
+            optionId: opt.optionId,
+            roundId: round.roundId,
+            roundName: round.name,
+            roundNumber: round.roundNumber,
+            code: opt.code,
+            conceptName: opt.conceptName,
+            coverImageUrl: opt.coverImageUrl,
+          }));
+      })
+    );
+
+    return perRoundLists.flat();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      `projects/${projectId}/rounds`
+    );
+  }
+}
+
 export async function setProjectCoverByAdmin(
   projectId: string,
   coverImageUrl: string
 ): Promise<void> {
-  const urlCheck = validateHttpsImageUrl(coverImageUrl);
-  if (!urlCheck.valid) return;
+  const trimmed = coverImageUrl.trim();
+  let nextUrl = '';
+  if (trimmed !== '') {
+    const urlCheck = validateHttpsImageUrl(trimmed);
+    if (!urlCheck.valid) return;
+    nextUrl = urlCheck.url;
+  }
 
   try {
     await updateDoc(doc(db, 'projects', projectId), {
-      coverImageUrl: urlCheck.url,
+      coverImageUrl: nextUrl,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

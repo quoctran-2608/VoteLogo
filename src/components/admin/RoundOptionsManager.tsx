@@ -37,6 +37,7 @@ import {
 import {
   createLogoOptionByAdmin,
   reorderLogoOptionsByAdmin,
+  setProjectCoverByAdmin,
   subscribeRoundOptionsForAdmin,
   updateLogoOptionByAdmin,
 } from '../../services/firestoreService';
@@ -552,6 +553,22 @@ export function RoundOptionsManager({
     }
   };
 
+  const handleSetProjectCover = async (option: LogoOptionRecord) => {
+    if (!option.coverImageUrl || project.status === 'archived') return;
+    setBusyOptionId(option.optionId);
+    setFeedbackNotice(null);
+    try {
+      await setProjectCoverByAdmin(project.projectId, option.coverImageUrl);
+      setFeedbackNotice(
+        `Đã chọn Phương án ${option.code} làm ảnh đại diện cho dự án “${project.name}”.`
+      );
+    } catch {
+      setFeedbackNotice('Không thể cập nhật ảnh đại diện dự án trên Firestore.');
+    } finally {
+      setBusyOptionId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4">
@@ -747,6 +764,10 @@ export function RoundOptionsManager({
           {options.map((option, index) => {
             const isBusy = busyOptionId === option.optionId;
             const hasImages = option.images.length > 0;
+            const isProjectCover = Boolean(
+              option.coverImageUrl &&
+                project.coverImageUrl === option.coverImageUrl
+            );
 
             return (
               <Card
@@ -755,6 +776,9 @@ export function RoundOptionsManager({
                 className={[
                   'overflow-hidden flex flex-col group',
                   !option.active ? 'opacity-65' : '',
+                  isProjectCover
+                    ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]/25'
+                    : '',
                 ].join(' ')}
               >
                 <div className="border-b border-[#E2DDD0] bg-[#F2EFE6]">
@@ -829,6 +853,15 @@ export function RoundOptionsManager({
                           <span className="text-[#8F5D14]">Chưa có ảnh</span>
                         </>
                       )}
+                      {isProjectCover && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#2E6B55]">
+                            <Star className="w-3 h-3" fill="currentColor" />
+                            Ảnh đại diện dự án
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <h2 className="text-base font-semibold text-[#232924]">
@@ -878,7 +911,30 @@ export function RoundOptionsManager({
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {hasImages && project.status !== 'archived' && (
+                        <Button
+                          variant={isProjectCover ? 'ghost' : 'secondary'}
+                          size="sm"
+                          disabled={isBusy || isProjectCover}
+                          leftIcon={
+                            <Star
+                              className="w-3.5 h-3.5"
+                              fill={isProjectCover ? 'currentColor' : 'none'}
+                            />
+                          }
+                          onClick={() => void handleSetProjectCover(option)}
+                          title={
+                            isProjectCover
+                              ? 'Phương án này đang làm ảnh đại diện cho dự án'
+                              : `Chọn Phương án ${option.code} làm ảnh đại diện của dự án`
+                          }
+                        >
+                          {isProjectCover
+                            ? 'Ảnh đại diện'
+                            : 'Làm ảnh dự án'}
+                        </Button>
+                      )}
                       {!isResponseLocked && (
                         <Button
                           variant="ghost"

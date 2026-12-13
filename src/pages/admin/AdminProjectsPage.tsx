@@ -1,7 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Archive,
   ArchiveRestore,
+  Check,
   ExternalLink,
   FolderKanban,
   Layers,
@@ -11,12 +12,17 @@ import {
 } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
 import { getProjectCoverArt } from '../../data/demoData';
-import { getOptimizedCloudinaryUrl } from '../../services/cloudinaryService';
+import {
+  getCloudinaryThumbnailUrl,
+  getOptimizedCloudinaryUrl,
+} from '../../services/cloudinaryService';
 import {
   archiveProjectByAdmin,
   createProjectByAdmin,
+  fetchProjectCoverCandidatesForAdmin,
   restoreProjectByAdmin,
   updateProjectByAdmin,
+  type ProjectCoverCandidate,
 } from '../../services/firestoreService';
 import type { AppRoute, ProjectRecord, ProjectStatus } from '../../types';
 import {
@@ -72,6 +78,11 @@ export function AdminProjectsPage({
   const [draftDescription, setDraftDescription] = useState('');
   const [draftStatus, setDraftStatus] =
     useState<Exclude<ProjectStatus, 'archived'>>('open');
+  const [draftCoverImageUrl, setDraftCoverImageUrl] = useState('');
+  const [coverCandidates, setCoverCandidates] = useState<
+    ProjectCoverCandidate[]
+  >([]);
+  const [loadingCoverCandidates, setLoadingCoverCandidates] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -79,6 +90,37 @@ export function AdminProjectsPage({
   const [archivingProject, setArchivingProject] =
     useState<ProjectRecord | null>(null);
   const [isTogglingArchive, setIsTogglingArchive] = useState(false);
+
+  useEffect(() => {
+    if (!isModalOpen || !editingProject) {
+      setCoverCandidates([]);
+      setLoadingCoverCandidates(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingCoverCandidates(true);
+    void fetchProjectCoverCandidatesForAdmin(editingProject.projectId)
+      .then((items) => {
+        if (!cancelled) {
+          setCoverCandidates(items);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCoverCandidates([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingCoverCandidates(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isModalOpen, editingProject]);
 
   const managingRoundsProject = useMemo(
     () =>
@@ -116,6 +158,7 @@ export function AdminProjectsPage({
     setDraftSubtitle('');
     setDraftDescription('');
     setDraftStatus('open');
+    setDraftCoverImageUrl('');
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -126,6 +169,7 @@ export function AdminProjectsPage({
     setDraftSubtitle(project.subtitle);
     setDraftDescription(project.description);
     setDraftStatus(project.status === 'archived' ? 'draft' : project.status);
+    setDraftCoverImageUrl(project.coverImageUrl || '');
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -144,6 +188,7 @@ export function AdminProjectsPage({
             name: draftName,
             subtitle: draftSubtitle,
             description: draftDescription,
+            coverImageUrl: draftCoverImageUrl,
             status:
               editingProject.status === 'archived' ? 'archived' : draftStatus,
           },
@@ -470,7 +515,7 @@ export function AdminProjectsPage({
         onClose={() => setIsModalOpen(false)}
         title={editingProject ? 'Chỉnh sửa dự án' : 'Tạo dự án mới'}
         subtitle="Lưu trực tiếp lên Cloud Firestore. Dự án không thể xóa để bảo toàn dữ liệu lịch sử."
-        size="md"
+        size={editingProject ? 'lg' : 'md'}
         footer={
           <>
             <Button
@@ -539,6 +584,85 @@ export function AdminProjectsPage({
             onChange={(event) => setDraftDescription(event.target.value)}
             rows={3}
           />
+          {editingProject && (
+            <div className="space-y-2.5 pt-1 border-t border-[#E2DDD0]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-sm font-medium text-[#232924]">
+                  Ảnh đại diện dự án
+                </span>
+                {draftCoverImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDraftCoverImageUrl('')}
+                    className="text-xs font-medium text-[#5F665D] hover:text-[#232924] hover:underline cursor-pointer"
+                  >
+                    Bỏ ảnh đại diện
+                  </button>
+                )}
+              </div>
+
+              {loadingCoverCandidates ? (
+                <p className="text-xs text-[#5F665D]">
+                  Đang tải danh sách phương án logo...
+                </p>
+              ) : coverCandidates.length === 0 ? (
+                <p className="text-xs text-[#5F665D]">
+                  Chưa có phương án logo có ảnh nào trong dự án. Hãy thêm phương
+                  án logo trong vòng bình chọn để chọn làm ảnh đại diện.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-0.5">
+                  {coverCandidates.map((item) => {
+                    const isSelected =
+                      draftCoverImageUrl === item.coverImageUrl;
+                    return (
+                      <button
+                        key={`${item.roundId}_${item.optionId}`}
+                        type="button"
+                        onClick={() =>
+                          setDraftCoverImageUrl(item.coverImageUrl)
+                        }
+                        aria-pressed={isSelected}
+                        className={[
+                          'rounded-xl border p-2 text-left transition-all cursor-pointer flex flex-col gap-1.5',
+                          isSelected
+                            ? 'border-[#2E6B55] bg-[#EAF3EE]/60 ring-1 ring-[#2E6B55]/30'
+                            : 'border-[#E2DDD0] bg-[#FFFFFF] hover:border-[#C8C0AE]',
+                        ].join(' ')}
+                      >
+                        <div className="relative aspect-[4/3] w-full rounded-lg bg-[#F7F5EE] border border-[#E2DDD0]/70 overflow-hidden flex items-center justify-center p-1.5">
+                          <img
+                            src={getCloudinaryThumbnailUrl(
+                              item.coverImageUrl,
+                              320
+                            )}
+                            alt={`Phương án ${item.code}`}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="max-w-full max-h-full object-contain"
+                          />
+                          {isSelected && (
+                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#2E6B55] text-white flex items-center justify-center">
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#232924] truncate">
+                            Phương án {item.code}
+                          </div>
+                          <div className="text-[11px] text-[#5F665D] truncate">
+                            {item.conceptName || item.roundName}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           {formError && (
             <p
               role="alert"
