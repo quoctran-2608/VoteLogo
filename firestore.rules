@@ -78,7 +78,7 @@ service cloud.firestore {
     function isParentRoundPublic(projectId, roundId) {
       return isParentProjectPublished(projectId)
         && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-        && get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status in ['open', 'closed'];
+        && get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data.status in ['gallery', 'open', 'closed'];
     }
 
     // Backward-compatible safe accessors
@@ -471,7 +471,7 @@ service cloud.firestore {
           'top_3_ranking',
           'multiple_with_favorite'
         ]
-        && data.status in ['draft', 'open', 'closed', 'cancelled']
+        && data.status in ['draft', 'gallery', 'open', 'closed', 'cancelled']
         && (data.deadlineAt == null || data.deadlineAt is timestamp)
         && data.validOptionCount is number
         && data.validOptionCount >= 0
@@ -1145,7 +1145,7 @@ service cloud.firestore {
           && (
             isAdmin()
             || (
-              (resource == null || existing().status in ['open', 'closed'])
+              (resource == null || existing().status in ['gallery', 'open', 'closed'])
               && isParentProjectPublished(projectId)
             )
           );
@@ -1154,7 +1154,7 @@ service cloud.firestore {
           && isValidSlug(projectId)
           && (
             isAdmin()
-            || (existing().status in ['open', 'closed'] && isParentProjectPublished(projectId))
+            || (existing().status in ['gallery', 'open', 'closed'] && isParentProjectPublished(projectId))
           );
 
         allow create: if isSignedIn()
@@ -1189,7 +1189,8 @@ service cloud.firestore {
               safeHasResponses(incoming()) == safeHasResponses(existing())
               && safeFirstBallotMemberId(incoming()) == safeFirstBallotMemberId(existing())
               && isAdmin()
-              && (existing().status != 'cancelled' || incoming().status != 'open')
+              && (existing().status != 'cancelled' || !(incoming().status in ['open', 'gallery']))
+              && (!safeHasResponses(existing()) || !(incoming().status in ['draft', 'gallery']))
               && (
                 (
                   !safeHasResponses(existing())

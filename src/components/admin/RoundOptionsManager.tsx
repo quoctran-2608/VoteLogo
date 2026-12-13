@@ -573,7 +573,9 @@ export function RoundOptionsManager({
                 className={
                   round.status === 'open'
                     ? 'text-[#2E6B55] font-semibold'
-                    : 'font-medium text-[#232924]'
+                    : round.status === 'gallery'
+                      ? 'text-[#7A541C] font-semibold'
+                      : 'font-medium text-[#232924]'
                 }
               >
                 {ROUND_STATUS_LABELS[round.status]}

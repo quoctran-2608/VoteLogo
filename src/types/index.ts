@@ -16,7 +16,7 @@ export type VotingMethod =
   | 'top_3_ranking'
   | 'multiple_with_favorite';
 
-export type RoundStatus = 'draft' | 'open' | 'closed' | 'cancelled';
+export type RoundStatus = 'draft' | 'gallery' | 'open' | 'closed' | 'cancelled';
 
 export type PublishMode = 'private' | 'summary' | 'detailed';
 

@@ -274,8 +274,8 @@
         },
         "status": {
           "type": "string",
-          "enum": ["draft", "open", "closed", "cancelled"],
-          "description": "Lifecycle status of the voting round."
+          "enum": ["draft", "gallery", "open", "closed", "cancelled"],
+          "description": "Lifecycle status of the voting round (draft, gallery exhibition, open voting, closed, cancelled)."
         },
         "deadlineAt": {
           "type": "string",

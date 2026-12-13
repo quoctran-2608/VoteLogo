@@ -23,6 +23,7 @@ interface FullScreenImageViewerProps {
   isSelected: boolean;
   isFavorite: boolean;
   rankIndex: Top3RankIndex | null;
+  exhibitionMode?: boolean;
   onClose: () => void;
   onToggleSelect: (optionId: string) => void;
   onToggleFavorite: (optionId: string) => void;
@@ -36,6 +37,7 @@ export function FullScreenImageViewer({
   isSelected,
   isFavorite,
   rankIndex,
+  exhibitionMode = false,
   onClose,
   onToggleSelect,
   onToggleFavorite,
@@ -241,66 +243,72 @@ export function FullScreenImageViewer({
             </div>
           )}
 
-          {/* Direct Selection Action inside Viewer */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {votingMethod === 'top_3_ranking' ? (
-              <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
-                {([0, 1, 2] as Top3RankIndex[]).map((rIdx) => {
-                  const active = rankIndex === rIdx;
-                  return (
-                    <button
-                      key={rIdx}
-                      type="button"
-                      onClick={() => onSetRank(option.optionId, rIdx)}
-                      className={[
-                        'min-h-[44px] px-3 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors border',
-                        active
-                          ? 'bg-[#2E6B55] text-white border-[#7FA38D]'
-                          : 'bg-white/10 text-white hover:bg-white/20 border-white/15',
-                      ].join(' ')}
-                    >
-                      Hạng {rIdx + 1} ({TOP3_POINTS[rIdx]}đ)
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onToggleSelect(option.optionId)}
-                  className={[
-                    'min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors',
-                    isSelected
-                      ? 'bg-[#2E6B55] text-white hover:bg-[#225341]'
-                      : 'bg-[#FFFFFF] text-[#232924] hover:bg-[#EAE6D9]',
-                  ].join(' ')}
-                >
-                  {isSelected && <Check className="w-4 h-4" />}
-                  {isSelected ? 'Đã chọn' : 'Chọn'}
-                </button>
-
-                {votingMethod === 'multiple_with_favorite' && (
+          {/* Direct Selection Action inside Viewer (hidden in Exhibition/Gallery mode) */}
+          {!exhibitionMode ? (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {votingMethod === 'top_3_ranking' ? (
+                <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
+                  {([0, 1, 2] as Top3RankIndex[]).map((rIdx) => {
+                    const active = rankIndex === rIdx;
+                    return (
+                      <button
+                        key={rIdx}
+                        type="button"
+                        onClick={() => onSetRank(option.optionId, rIdx)}
+                        className={[
+                          'min-h-[44px] px-3 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors border',
+                          active
+                            ? 'bg-[#2E6B55] text-white border-[#7FA38D]'
+                            : 'bg-white/10 text-white hover:bg-white/20 border-white/15',
+                        ].join(' ')}
+                      >
+                        Hạng {rIdx + 1} ({TOP3_POINTS[rIdx]}đ)
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <>
                   <button
                     type="button"
-                    onClick={() => onToggleFavorite(option.optionId)}
+                    onClick={() => onToggleSelect(option.optionId)}
                     className={[
-                      'min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors border',
-                      isFavorite
-                        ? 'bg-[#8F5D14] text-white border-[#B87D2A]'
-                        : 'bg-white/10 text-white hover:bg-white/20 border-white/20',
+                      'min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors',
+                      isSelected
+                        ? 'bg-[#2E6B55] text-white hover:bg-[#225341]'
+                        : 'bg-[#FFFFFF] text-[#232924] hover:bg-[#EAE6D9]',
                     ].join(' ')}
                   >
-                    <Star
-                      className="w-4 h-4"
-                      fill={isFavorite ? 'currentColor' : 'none'}
-                    />
-                    {isFavorite ? 'Đang ưu tiên nhất' : 'Ưu tiên nhất'}
+                    {isSelected && <Check className="w-4 h-4" />}
+                    {isSelected ? 'Đã chọn' : 'Chọn'}
                   </button>
-                )}
-              </>
-            )}
-          </div>
+
+                  {votingMethod === 'multiple_with_favorite' && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavorite(option.optionId)}
+                      className={[
+                        'min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors border',
+                        isFavorite
+                          ? 'bg-[#8F5D14] text-white border-[#B87D2A]'
+                          : 'bg-white/10 text-white hover:bg-white/20 border-white/20',
+                      ].join(' ')}
+                    >
+                      <Star
+                        className="w-4 h-4"
+                        fill={isFavorite ? 'currentColor' : 'none'}
+                      />
+                      {isFavorite ? 'Đang ưu tiên nhất' : 'Ưu tiên nhất'}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="text-xs text-white/65 shrink-0">
+              Chế độ thưởng lãm
+            </div>
+          )}
         </div>
       </div>
     </div>

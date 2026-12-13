@@ -2,8 +2,15 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, FolderKanban } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
 import { getOptimizedCloudinaryUrl } from '../../services/cloudinaryService';
-import { subscribeMemberParticipationStatus } from '../../services/firestoreService';
-import type { AppRoute, ParticipationStatusRecord } from '../../types';
+import {
+  subscribeMemberParticipationStatus,
+  subscribeProjectActiveRound,
+} from '../../services/firestoreService';
+import type {
+  AppRoute,
+  ParticipationStatusRecord,
+  VotingRoundRecord,
+} from '../../types';
 import { PARTICIPATION_STATUS_LABELS } from '../../utils/validation';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -21,6 +28,9 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
 
   const [statusByProjectId, setStatusByProjectId] = useState<
     Record<string, ParticipationStatusRecord | null>
+  >({});
+  const [galleryRoundByProjectId, setGalleryRoundByProjectId] = useState<
+    Record<string, VotingRoundRecord | null>
   >({});
 
   // Subscribe to current member's personal status on each project's open round
@@ -59,6 +69,41 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
     };
   }, [authReady, user, selectedMember, projects]);
 
+  // Discover gallery (exhibition) rounds for published projects that don't have an open voting round
+  useEffect(() => {
+    if (!authReady || !user || projects.length === 0) {
+      setGalleryRoundByProjectId({});
+      return;
+    }
+
+    const unsubscribes: Array<() => void> = [];
+
+    for (const project of projects) {
+      if (project.openRoundId) continue;
+      const unsub = subscribeProjectActiveRound(
+        project.projectId,
+        (activeRound) => {
+          setGalleryRoundByProjectId((prev) => ({
+            ...prev,
+            [project.projectId]:
+              activeRound?.status === 'gallery' ? activeRound : null,
+          }));
+        },
+        () => {
+          setGalleryRoundByProjectId((prev) => ({
+            ...prev,
+            [project.projectId]: null,
+          }));
+        }
+      );
+      unsubscribes.push(unsub);
+    }
+
+    return () => {
+      unsubscribes.forEach((fn) => fn());
+    };
+  }, [authReady, user, projects]);
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
       <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
@@ -81,21 +126,33 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
               ? getOptimizedCloudinaryUrl(project.coverImageUrl, 900)
               : '';
             const hasOpenRound = Boolean(project.openRoundId);
-            const hasAccurateOptionCount =
-              hasOpenRound && project.logoCount > 0;
+            const galleryRound = !hasOpenRound
+              ? galleryRoundByProjectId[project.projectId] ?? null
+              : null;
+            const hasGalleryRound = Boolean(galleryRound);
+            const displayOptionCount = hasOpenRound
+              ? project.logoCount
+              : hasGalleryRound
+                ? galleryRound?.validOptionCount ?? 0
+                : 0;
+            const hasAccurateOptionCount = displayOptionCount > 0;
             const participation = statusByProjectId[project.projectId] ?? null;
 
             const personalStatusLabel = hasOpenRound
               ? participation
                 ? PARTICIPATION_STATUS_LABELS[participation.status]
                 : 'Chưa bình chọn'
-              : 'Chưa mở bình chọn';
+              : hasGalleryRound
+                ? 'Đang thưởng lãm'
+                : 'Chưa mở bình chọn';
 
             const primaryActionLabel = hasOpenRound
               ? participation
                 ? 'Cập nhật phiếu'
                 : 'Bình chọn'
-              : 'Xem dự án';
+              : hasGalleryRound
+                ? 'Xem triển lãm'
+                : 'Xem dự án';
 
             return (
               <Card
@@ -135,15 +192,17 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
                     <div className="text-sm text-[#5F665D] flex flex-wrap items-center gap-2 tabular-nums">
                       {hasAccurateOptionCount && (
                         <>
-                          <span>{project.logoCount} phương án</span>
+                          <span>{displayOptionCount} phương án</span>
                           <span aria-hidden="true">·</span>
                         </>
                       )}
                       <span
                         className={
-                          participation
+                          hasOpenRound && participation
                             ? 'font-medium text-[#2E6B55]'
-                            : 'text-[#5F665D]'
+                            : hasGalleryRound
+                              ? 'font-medium text-[#7A541C]'
+                              : 'text-[#5F665D]'
                         }
                       >
                         {personalStatusLabel}

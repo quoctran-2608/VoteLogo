@@ -24,6 +24,7 @@ interface LogoOptionCardProps {
   rankIndex: Top3RankIndex | null;
   commentValue: string;
   disabled?: boolean;
+  exhibitionMode?: boolean;
   onToggleSelect: (optionId: string) => void;
   onToggleFavorite: (optionId: string) => void;
   onSetRank: (optionId: string, rankIndex: Top3RankIndex) => void;
@@ -39,6 +40,7 @@ export function LogoOptionCard({
   rankIndex,
   commentValue,
   disabled = false,
+  exhibitionMode = false,
   onToggleSelect,
   onToggleFavorite,
   onSetRank,
@@ -71,12 +73,17 @@ export function LogoOptionCard({
   );
   const activeImage = option.images[safePreviewIdx] ?? option.images[0] ?? null;
 
-  const isHighlighted =
-    votingMethod === 'top_3_ranking' ? rankIndex !== null : isSelected;
+  const isHighlighted = exhibitionMode
+    ? false
+    : votingMethod === 'top_3_ranking'
+      ? rankIndex !== null
+      : isSelected;
   const hasComment = commentValue.trim().length > 0;
 
-  const hasLongDescription =
-    option.description.length > 110 || option.description.includes('\n');
+  const hasLongDescription = exhibitionMode
+    ? option.description.length > 220 ||
+      option.description.split('\n').length > 4
+    : option.description.length > 110 || option.description.includes('\n');
 
   return (
     <article
@@ -98,7 +105,10 @@ export function LogoOptionCard({
           <SpecimenImage
             src={
               activeImage
-                ? getCloudinaryThumbnailUrl(activeImage.secureUrl, 760)
+                ? getCloudinaryThumbnailUrl(
+                    activeImage.secureUrl,
+                    exhibitionMode ? 1080 : 760
+                  )
                 : ''
             }
             alt={
@@ -108,9 +118,9 @@ export function LogoOptionCard({
                 : `Phương án ${option.code}`)
             }
             code={`Phương án ${option.code}`}
-            aspectClassName="aspect-[4/3]"
+            aspectClassName={exhibitionMode ? 'aspect-[16/11]' : 'aspect-[4/3]'}
             surfaceClassName="bg-[#FFFFFF]"
-            paddingClassName="p-4 sm:p-5"
+            paddingClassName={exhibitionMode ? 'p-6 sm:p-8' : 'p-4 sm:p-5'}
           />
         </button>
 
@@ -125,9 +135,14 @@ export function LogoOptionCard({
         </button>
       </div>
 
-      {/* Thumbnail Strip for Multi-Image Variants */}
-      {option.images.length > 1 && (
-        <div className="px-4 pt-3 pb-1 space-y-1">
+      {/* Thumbnail Strip for Multi-Image Variants (or single-image caption in Exhibition mode) */}
+      {option.images.length > 1 ? (
+        <div
+          className={[
+            exhibitionMode ? 'px-5 pt-4 pb-1' : 'px-4 pt-3 pb-1',
+            'space-y-1.5',
+          ].join(' ')}
+        >
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {option.images.map((img, idx) => {
               const activeThumb = idx === safePreviewIdx;
@@ -163,11 +178,23 @@ export function LogoOptionCard({
             </p>
           )}
         </div>
+      ) : (
+        exhibitionMode &&
+        activeImage?.caption && (
+          <div className="px-5 pt-3.5">
+            <p className="text-xs text-[#5F665D]">{activeImage.caption}</p>
+          </div>
+        )
       )}
 
       {/* Card Body */}
-      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
-        <div className="space-y-2">
+      <div
+        className={[
+          exhibitionMode ? 'p-5 sm:p-6' : 'p-4 sm:p-5',
+          'flex-1 flex flex-col justify-between gap-4',
+        ].join(' ')}
+      >
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D] tabular-nums">
             <span className="font-semibold text-[#2E6B55] text-sm">
               Phương án {option.code}
@@ -178,26 +205,36 @@ export function LogoOptionCard({
                 <span>{option.images.length} ảnh</span>
               </>
             )}
-            {votingMethod === 'top_3_ranking' && rankIndex !== null && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#2E6B55]">
-                  Hạng {rankIndex + 1}
-                </span>
-              </>
-            )}
-            {votingMethod === 'multiple_with_favorite' && isFavorite && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#8F5D14]">
-                  Ưu tiên nhất
-                </span>
-              </>
-            )}
+            {!exhibitionMode &&
+              votingMethod === 'top_3_ranking' &&
+              rankIndex !== null && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-[#2E6B55]">
+                    Hạng {rankIndex + 1}
+                  </span>
+                </>
+              )}
+            {!exhibitionMode &&
+              votingMethod === 'multiple_with_favorite' &&
+              isFavorite && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-[#8F5D14]">
+                    Ưu tiên nhất
+                  </span>
+                </>
+              )}
           </div>
 
           {option.conceptName && (
-            <h2 className="text-base sm:text-lg font-semibold text-[#232924] leading-snug">
+            <h2
+              className={[
+                exhibitionMode
+                  ? 'text-lg sm:text-xl font-semibold text-[#232924] leading-snug'
+                  : 'text-base sm:text-lg font-semibold text-[#232924] leading-snug',
+              ].join(' ')}
+            >
               {option.conceptName}
             </h2>
           )}
@@ -206,8 +243,14 @@ export function LogoOptionCard({
             <div className="space-y-1">
               <p
                 className={[
-                  'text-sm text-[#5F665D] leading-relaxed whitespace-pre-line',
-                  descriptionExpanded ? '' : 'line-clamp-2',
+                  exhibitionMode
+                    ? 'text-[15px] text-[#4E564D] leading-relaxed whitespace-pre-line'
+                    : 'text-sm text-[#5F665D] leading-relaxed whitespace-pre-line',
+                  descriptionExpanded
+                    ? ''
+                    : exhibitionMode
+                      ? 'line-clamp-4'
+                      : 'line-clamp-2',
                 ].join(' ')}
               >
                 {option.description}
@@ -230,8 +273,9 @@ export function LogoOptionCard({
           )}
         </div>
 
-        {/* Selection & Per-Logo Comment Controls */}
-        <div className="pt-3.5 border-t border-[#E2DDD0] space-y-2">
+        {/* Selection & Per-Logo Comment Controls (hidden completely in Exhibition mode) */}
+        {!exhibitionMode && (
+          <div className="pt-3.5 border-t border-[#E2DDD0] space-y-2">
           {votingMethod === 'top_3_ranking' ? (
             <div
               className="grid grid-cols-3 gap-2"
@@ -376,6 +420,7 @@ export function LogoOptionCard({
             )}
           </div>
         </div>
+        )}
       </div>
     </article>
   );

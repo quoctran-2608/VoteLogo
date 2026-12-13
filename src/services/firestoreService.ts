@@ -248,6 +248,7 @@ function mapVotingRoundDoc(
 
   const rawStatus = data.status;
   const status: RoundStatus =
+    rawStatus === 'gallery' ||
     rawStatus === 'open' ||
     rawStatus === 'closed' ||
     rawStatus === 'cancelled'
@@ -1203,6 +1204,54 @@ export function subscribeProjectOpenRound(
 }
 
 /**
+ * Member auto-discovery subscription: locates the currently active round for a
+ * published project — prioritizing an 'open' voting round over a 'gallery'
+ * exhibition round (0 composite indexes required).
+ */
+export function subscribeProjectActiveRound(
+  projectId: string,
+  onData: (activeRound: VotingRoundRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const path = `projects/${projectId}/rounds`;
+  const q = query(
+    collection(db, 'projects', projectId, 'rounds'),
+    where('status', 'in', ['open', 'gallery']),
+    limit(10)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      if (snapshot.empty) {
+        onData(null);
+        return;
+      }
+      const rounds = snapshot.docs.map((d) =>
+        mapVotingRoundDoc(d.id, projectId, d.data() as Record<string, unknown>)
+      );
+      const openRound = rounds.find((r) => r.status === 'open');
+      if (openRound) {
+        onData(openRound);
+        return;
+      }
+      const galleryRounds = sortRounds(
+        rounds.filter((r) => r.status === 'gallery')
+      );
+      onData(galleryRounds[0] ?? null);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(
+          wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+        );
+      }
+    }
+  );
+}
+
+/**
  * Member subscription for open & closed rounds of a published project (Results view).
  */
 export function subscribeProjectPublicRounds(
@@ -1780,6 +1829,206 @@ export async function openRoundAtomicallyByAdmin(
       error,
       OperationType.UPDATE,
       `projects/${projectId}/rounds/${targetRoundId}`
+    );
+  }
+}
+
+/**
+ * Atomically transitions a round to 'gallery' (Exhibition mode) or back to 'draft'.
+ * - Never permitted once a round already has ballot responses (hasResponses === true).
+ * - When transitioning to 'gallery', syncs activeOptionIds/validOptionCount and
+ *   publishes a draft parent project so members can view the exhibition immediately.
+ * - If transitioning out of 'open', clears project.openRoundId atomically.
+ */
+export async function setRoundStatusToGalleryOrDraftByAdmin(
+  projectId: string,
+  roundId: string,
+  nextStatus: 'gallery' | 'draft'
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const projectRef = doc(db, 'projects', projectId);
+  const roundRef = doc(db, 'projects', projectId, 'rounds', roundId);
+
+  let liveActiveOptionIds: string[] = [];
+  let firstCoverImageUrl = '';
+  if (nextStatus === 'gallery') {
+    try {
+      const optSnap = await getDocs(
+        query(
+          collection(db, 'projects', projectId, 'rounds', roundId, 'options'),
+          limit(100)
+        )
+      );
+      const validOptions = sortLogoOptions(
+        optSnap.docs.map((d) =>
+          mapLogoOptionDoc(
+            d.id,
+            projectId,
+            roundId,
+            d.data() as Record<string, unknown>
+          )
+        )
+      ).filter((o) => o.active && o.images.length >= 1);
+
+      liveActiveOptionIds = validOptions.map((o) => o.optionId).slice(0, 50);
+      firstCoverImageUrl =
+        validOptions[0]?.coverImageUrl ||
+        validOptions[0]?.images[0]?.secureUrl ||
+        '';
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.LIST,
+        `projects/${projectId}/rounds/${roundId}/options`
+      );
+    }
+  }
+
+  try {
+    const result = await runTransaction(db, async (tx) => {
+      const [projectSnap, roundSnap] = await Promise.all([
+        tx.get(projectRef),
+        tx.get(roundRef),
+      ]);
+
+      if (!projectSnap.exists() || !roundSnap.exists()) {
+        return {
+          ok: false as const,
+          error: 'Không tìm thấy dự án hoặc vòng bình chọn.',
+        };
+      }
+
+      const projectData = projectSnap.data() as Record<string, unknown>;
+      const roundData = roundSnap.data() as Record<string, unknown>;
+
+      if (nextStatus === 'gallery' && projectData.status === 'archived') {
+        return {
+          ok: false as const,
+          error: 'Không thể mở thưởng lãm trong dự án đã lưu trữ.',
+        };
+      }
+
+      if (roundData.status === 'cancelled') {
+        return {
+          ok: false as const,
+          error:
+            'Vòng đã hủy không thể chuyển trạng thái trực tiếp. Hãy nhân bản thành bản nháp mới.',
+        };
+      }
+
+      if (Boolean(roundData.hasResponses)) {
+        return {
+          ok: false as const,
+          error:
+            nextStatus === 'gallery'
+              ? 'Vòng đã có phiếu bình chọn, không thể chuyển sang chế độ thưởng lãm.'
+              : 'Vòng đã có phiếu bình chọn, không thể đưa về bản nháp.',
+        };
+      }
+
+      const now = serverTimestamp();
+      const prevOpenRoundId =
+        typeof projectData.openRoundId === 'string'
+          ? projectData.openRoundId
+          : '';
+      const existingPublishMode =
+        typeof roundData.publishMode === 'string'
+          ? roundData.publishMode
+          : 'private';
+
+      if (nextStatus === 'gallery') {
+        tx.update(roundRef, {
+          status: 'gallery',
+          validOptionCount: Math.min(500, liveActiveOptionIds.length),
+          activeOptionIds: liveActiveOptionIds,
+          closedAt: null,
+          publishMode: 'private',
+          publishedAt: null,
+          updatedAt: now,
+        });
+      } else {
+        tx.update(roundRef, {
+          status: 'draft',
+          closedAt: null,
+          publishMode: 'private',
+          publishedAt: null,
+          updatedAt: now,
+        });
+      }
+
+      if (existingPublishMode !== 'private') {
+        tx.delete(
+          doc(
+            db,
+            'projects',
+            projectId,
+            'rounds',
+            roundId,
+            'publishedResults',
+            'summary'
+          )
+        );
+        tx.delete(
+          doc(
+            db,
+            'projects',
+            projectId,
+            'rounds',
+            roundId,
+            'publishedResults',
+            'detailed'
+          )
+        );
+      }
+
+      const projectUpdates: Record<string, unknown> = {
+        updatedAt: now,
+      };
+      let needsProjectUpdate = false;
+
+      if (prevOpenRoundId === roundId) {
+        projectUpdates.openRoundId = '';
+        projectUpdates.openRoundName = '';
+        projectUpdates.openRoundMethod = '';
+        needsProjectUpdate = true;
+      }
+
+      if (nextStatus === 'gallery') {
+        if (projectData.status === 'draft' || !projectData.isPublished) {
+          projectUpdates.status = 'open';
+          projectUpdates.active = true;
+          projectUpdates.isPublished = true;
+          needsProjectUpdate = true;
+        }
+        const existingCover =
+          typeof projectData.coverImageUrl === 'string'
+            ? projectData.coverImageUrl
+            : '';
+        if (!existingCover && firstCoverImageUrl) {
+          projectUpdates.coverImageUrl = firstCoverImageUrl;
+          needsProjectUpdate = true;
+        }
+        if (
+          !prevOpenRoundId ||
+          prevOpenRoundId === roundId
+        ) {
+          projectUpdates.logoCount = Math.min(500, liveActiveOptionIds.length);
+          needsProjectUpdate = true;
+        }
+      }
+
+      if (needsProjectUpdate) {
+        tx.update(projectRef, projectUpdates);
+      }
+
+      return { ok: true as const };
+    });
+
+    return result;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `projects/${projectId}/rounds/${roundId}`
     );
   }
 }

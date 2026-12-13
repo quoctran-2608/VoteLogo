@@ -77,7 +77,8 @@ export const VOTING_METHOD_META: Record<
 
 export const ROUND_STATUS_LABELS: Record<RoundStatus, string> = {
   draft: 'Bản nháp',
-  open: 'Đang mở',
+  gallery: 'Thưởng lãm',
+  open: 'Đang bình chọn',
   closed: 'Đã đóng',
   cancelled: 'Đã hủy',
 };

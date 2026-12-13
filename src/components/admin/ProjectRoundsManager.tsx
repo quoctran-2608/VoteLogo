@@ -4,6 +4,8 @@ import {
   CalendarClock,
   Copy,
   ExternalLink,
+  Eye,
+  FileText,
   Images,
   Layers,
   Lock,
@@ -18,6 +20,7 @@ import {
   createVotingRoundByAdmin,
   duplicateRoundAsDraftByAdmin,
   openRoundAtomicallyByAdmin,
+  setRoundStatusToGalleryOrDraftByAdmin,
   subscribeProjectRoundsForAdmin,
   updateVotingRoundDetailsByAdmin,
 } from '../../services/firestoreService';
@@ -85,10 +88,10 @@ export function ProjectRoundsManager({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Status transition confirmation modal (close / cancel / open)
+  // Status transition confirmation modal (draft / gallery / open / close / cancel)
   const [confirmAction, setConfirmAction] = useState<{
     round: VotingRoundRecord;
-    type: 'open' | 'closed' | 'cancelled';
+    type: 'draft' | 'gallery' | 'open' | 'closed' | 'cancelled';
   } | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
 
@@ -259,11 +262,28 @@ export function ProjectRoundsManager({
     }
     if (round.validOptionCount < 1) {
       setFeedbackNotice(
-        `Chưa thể mở “${round.name}” vì vòng này hiện có 0 phương án logo hợp lệ. Hãy bấm “Phương án logo” để thêm ít nhất 1 phương án đã tải ảnh lên trước khi mở vòng.`
+        `Chưa thể mở bình chọn cho “${round.name}” vì vòng này hiện có 0 phương án logo hợp lệ. Hãy bấm “Phương án logo” để thêm ít nhất 1 phương án đã tải ảnh lên trước khi mở bình chọn.`
       );
       return;
     }
     setConfirmAction({ round, type: 'open' });
+  };
+
+  const handleAttemptGallery = (round: VotingRoundRecord) => {
+    setFeedbackNotice(null);
+    if (project.status === 'archived') {
+      setFeedbackNotice(
+        'Dự án đang ở trạng thái Lưu trữ. Hãy khôi phục dự án trước khi mở thưởng lãm.'
+      );
+      return;
+    }
+    if (round.hasResponses) {
+      setFeedbackNotice(
+        'Vòng đã có phiếu bình chọn, không thể chuyển về chế độ thưởng lãm.'
+      );
+      return;
+    }
+    setConfirmAction({ round, type: 'gallery' });
   };
 
   const handleConfirmTransition = async () => {
@@ -280,7 +300,25 @@ export function ProjectRoundsManager({
           setFeedbackNotice(res.error);
         } else {
           setFeedbackNotice(
-            `Đã mở vòng “${confirmAction.round.name}” (atomic transaction). Các vòng mở trước đó trong cùng dự án đã tự động đóng.`
+            `Đã mở bình chọn cho “${confirmAction.round.name}”. Các vòng bình chọn mở trước đó trong cùng dự án đã tự động đóng.`
+          );
+        }
+      } else if (
+        confirmAction.type === 'gallery' ||
+        confirmAction.type === 'draft'
+      ) {
+        const res = await setRoundStatusToGalleryOrDraftByAdmin(
+          project.projectId,
+          confirmAction.round.roundId,
+          confirmAction.type
+        );
+        if (!res.ok) {
+          setFeedbackNotice(res.error);
+        } else {
+          setFeedbackNotice(
+            confirmAction.type === 'gallery'
+              ? `Đã chuyển “${confirmAction.round.name}” sang chế độ Thưởng lãm. Thành viên có thể xem toàn bộ phương án logo và chưa thể bình chọn; Admin vẫn tiếp tục chỉnh sửa nội dung bình thường.`
+              : `Đã đưa “${confirmAction.round.name}” về trạng thái Bản nháp (ẩn khỏi thành viên).`
           );
         }
       } else {
@@ -311,6 +349,7 @@ export function ProjectRoundsManager({
   };
 
   const openRound = rounds.find((r) => r.status === 'open') ?? null;
+  const galleryRounds = rounds.filter((r) => r.status === 'gallery');
   const managingOptionsRound = managingOptionsRoundId
     ? rounds.find((r) => r.roundId === managingOptionsRoundId) ?? null
     : null;
@@ -346,12 +385,18 @@ export function ProjectRoundsManager({
               <span aria-hidden="true">·</span>
               <span
                 className={
-                  openRound ? 'text-[#2E6B55] font-medium' : 'text-[#5F665D]'
+                  openRound
+                    ? 'text-[#2E6B55] font-medium'
+                    : galleryRounds.length > 0
+                      ? 'text-[#7A541C] font-medium'
+                      : 'text-[#5F665D]'
                 }
               >
                 {openRound
-                  ? `Đang mở: ${openRound.name}`
-                  : 'Chưa có vòng đang mở'}
+                  ? `Đang bình chọn: ${openRound.name}`
+                  : galleryRounds.length > 0
+                    ? `Đang thưởng lãm: ${galleryRounds.map((r) => r.name).join(', ')}`
+                    : 'Chưa có vòng đang mở'}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
@@ -443,9 +488,19 @@ export function ProjectRoundsManager({
           {rounds.map((round) => {
             const isBusy = busyRoundId === round.roundId;
             const methodMeta = VOTING_METHOD_META[round.votingMethod];
-            const canOpen =
+            const canOpenVoting =
               project.status !== 'archived' &&
-              (round.status === 'draft' || round.status === 'closed');
+              (round.status === 'draft' ||
+                round.status === 'gallery' ||
+                round.status === 'closed');
+            const canOpenGallery =
+              project.status !== 'archived' &&
+              !round.hasResponses &&
+              (round.status === 'draft' ||
+                round.status === 'open' ||
+                round.status === 'closed');
+            const canReturnToDraft =
+              !round.hasResponses && round.status === 'gallery';
             const hasValidOptions = round.validOptionCount >= 1;
 
             return (
@@ -461,7 +516,9 @@ export function ProjectRoundsManager({
                         className={
                           round.status === 'open'
                             ? 'font-semibold text-[#2E6B55]'
-                            : 'font-medium text-[#5F665D]'
+                            : round.status === 'gallery'
+                              ? 'font-semibold text-[#7A541C]'
+                              : 'font-medium text-[#5F665D]'
                         }
                       >
                         {ROUND_STATUS_LABELS[round.status]}
@@ -527,7 +584,33 @@ export function ProjectRoundsManager({
                       Phương án logo ({round.validOptionCount})
                     </Button>
 
-                    {canOpen && (
+                    {canOpenGallery && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        onClick={() => handleAttemptGallery(round)}
+                      >
+                        {round.status === 'open'
+                          ? 'Về thưởng lãm'
+                          : 'Mở thưởng lãm'}
+                      </Button>
+                    )}
+
+                    {canReturnToDraft && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<FileText className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          setConfirmAction({ round, type: 'draft' })
+                        }
+                      >
+                        Về bản nháp
+                      </Button>
+                    )}
+
+                    {canOpenVoting && (
                       <Button
                         variant={hasValidOptions ? 'primary' : 'secondary'}
                         size="sm"
@@ -549,7 +632,8 @@ export function ProjectRoundsManager({
                       </Button>
                     )}
 
-                    {round.status === 'open' && (
+                    {(round.status === 'open' ||
+                      round.status === 'gallery') && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -561,7 +645,9 @@ export function ProjectRoundsManager({
                       </Button>
                     )}
 
-                    {(round.status === 'draft' || round.status === 'open') && (
+                    {(round.status === 'draft' ||
+                      round.status === 'gallery' ||
+                      round.status === 'open') && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -598,11 +684,21 @@ export function ProjectRoundsManager({
                   </div>
                 </div>
 
+                {round.status === 'gallery' && (
+                  <div className="pt-3 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E4F1D]">
+                    <span>
+                      Đang ở chế độ <strong>Thưởng lãm</strong>: thành viên chỉ
+                      xem phương án logo, chưa thể chọn hay góp ý. Bạn vẫn có
+                      thể chỉnh sửa phương án logo, thứ tự và mô tả.
+                    </span>
+                  </div>
+                )}
+
                 {!hasValidOptions && round.status === 'draft' && (
                   <div className="pt-3 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F665D]">
                     <span>
-                      Điều kiện mở vòng: Cần có ít nhất 1 phương án logo hợp lệ
-                      có ảnh.
+                      Điều kiện mở bình chọn: Cần có ít nhất 1 phương án logo
+                      hợp lệ có ảnh.
                     </span>
                     <button
                       type="button"
@@ -787,11 +883,15 @@ export function ProjectRoundsManager({
           if (!isConfirming) setConfirmAction(null);
         }}
         title={
-          confirmAction?.type === 'open'
-            ? 'Mở vòng bình chọn'
-            : confirmAction?.type === 'closed'
-              ? 'Đóng vòng bình chọn'
-              : 'Hủy vòng bình chọn'
+          confirmAction?.type === 'gallery'
+            ? 'Mở chế độ Thưởng lãm'
+            : confirmAction?.type === 'draft'
+              ? 'Đưa vòng về Bản nháp'
+              : confirmAction?.type === 'open'
+                ? 'Mở vòng bình chọn'
+                : confirmAction?.type === 'closed'
+                  ? 'Đóng vòng bình chọn'
+                  : 'Hủy vòng bình chọn'
         }
         subtitle={confirmAction?.round.name}
         size="md"
@@ -811,21 +911,31 @@ export function ProjectRoundsManager({
               isLoading={isConfirming}
               onClick={handleConfirmTransition}
             >
-              {confirmAction?.type === 'open'
-                ? 'Xác nhận mở vòng'
-                : confirmAction?.type === 'closed'
-                  ? 'Xác nhận đóng vòng'
-                  : 'Xác nhận hủy vòng'}
+              {confirmAction?.type === 'gallery'
+                ? 'Xác nhận mở thưởng lãm'
+                : confirmAction?.type === 'draft'
+                  ? 'Xác nhận về bản nháp'
+                  : confirmAction?.type === 'open'
+                    ? 'Xác nhận mở bình chọn'
+                    : confirmAction?.type === 'closed'
+                      ? 'Xác nhận đóng vòng'
+                      : 'Xác nhận hủy vòng'}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[#5F665D] leading-relaxed">
-          {confirmAction?.type === 'open'
-            ? 'Thao tác này dùng Firestore Atomic Transaction để mở vòng này và tự động đóng vòng đang mở trước đó (nếu có) trong cùng dự án.'
-            : confirmAction?.type === 'closed'
-              ? 'Vòng bình chọn sẽ chuyển sang trạng thái Đã đóng và ngừng nhận lượt chọn mới. Toàn bộ dữ liệu cấu hình và lịch sử vẫn được bảo toàn.'
-              : 'Vòng bình chọn sẽ chuyển sang trạng thái Đã hủy và không thể mở lại trực tiếp (bạn vẫn có thể nhân bản thành bản nháp mới bất kỳ lúc nào).'}
+          {confirmAction?.type === 'gallery'
+            ? confirmAction.round.validOptionCount < 1
+              ? 'Vòng này hiện chưa có phương án logo có ảnh. Bạn vẫn có thể mở chế độ Thưởng lãm ngay và tiếp tục thêm/chỉnh sửa phương án logo; thành viên chỉ xem triển lãm và chưa thể bình chọn hay góp ý.'
+              : 'Thành viên sẽ thấy dự án ở trạng thái “Đang thưởng lãm” và có thể xem toàn bộ ảnh lớn, biến thể, mockup và mô tả ý tưởng, nhưng chưa thể chọn logo hay gửi góp ý. Bạn vẫn có thể tiếp tục chỉnh sửa nội dung phương án logo trước khi mở bình chọn.'
+            : confirmAction?.type === 'draft'
+              ? 'Vòng sẽ quay về trạng thái Bản nháp và tạm ẩn khỏi danh sách thưởng lãm của thành viên. Toàn bộ phương án logo và cấu hình vẫn được giữ nguyên.'
+              : confirmAction?.type === 'open'
+                ? 'Thao tác này dùng Firestore Atomic Transaction để mở bình chọn cho vòng này và tự động đóng vòng đang mở trước đó (nếu có) trong cùng dự án. Từ thời điểm nhận phiếu đầu tiên, cấu hình và bộ phương án logo sẽ được khóa.'
+                : confirmAction?.type === 'closed'
+                  ? 'Vòng sẽ chuyển sang trạng thái Đã đóng và ngừng hiển thị mở thưởng lãm / bình chọn. Toàn bộ dữ liệu cấu hình và lịch sử vẫn được bảo toàn.'
+                  : 'Vòng sẽ chuyển sang trạng thái Đã hủy và không thể mở lại trực tiếp (bạn vẫn có thể nhân bản thành bản nháp mới bất kỳ lúc nào).'}
         </p>
       </Modal>
     </div>

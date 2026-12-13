@@ -17,7 +17,7 @@ import {
   fetchOwnBallotForSession,
   submitBallotAtomically,
   subscribeMemberParticipationStatus,
-  subscribeProjectOpenRound,
+  subscribeProjectActiveRound,
   subscribeRoundActiveOptions,
 } from '../../services/firestoreService';
 import type {
@@ -141,16 +141,18 @@ export function LogoGalleryPage({
   } | null>(null);
 
   const activeMemberId = selectedMember?.memberId ?? '';
+  const isExhibitionMode = openRound?.status === 'gallery';
+  const isVotingOpen = openRound?.status === 'open';
 
-  // Keep client-side deadline indicator fresh
+  // Keep client-side deadline indicator fresh (voting mode only)
   useEffect(() => {
-    if (!openRound?.deadlineAtMs) return;
+    if (!isVotingOpen || !openRound?.deadlineAtMs) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 30000);
     return () => window.clearInterval(id);
-  }, [openRound?.deadlineAtMs]);
+  }, [isVotingOpen, openRound?.deadlineAtMs]);
 
-  // Auto-discover the single open voting round for the selected project
+  // Auto-discover the active round for the selected project ('open' prioritized over 'gallery')
   useEffect(() => {
     if (!authReady || !user || !project) {
       setOpenRound(null);
@@ -165,7 +167,7 @@ export function LogoGalleryPage({
     setSubmitError(null);
     setConfirmedBanner(null);
 
-    const unsubscribeRound = subscribeProjectOpenRound(
+    const unsubscribeRound = subscribeProjectActiveRound(
       project.projectId,
       (foundRound) => {
         setOpenRound(foundRound);
@@ -208,9 +210,16 @@ export function LogoGalleryPage({
     return () => unsubscribe();
   }, [authReady, user, project, openRound]);
 
-  // Subscribe to separated participationStatus/{memberId} (NEVER reads ballots directly)
+  // Subscribe to separated participationStatus/{memberId} ONLY when round is open for voting
   useEffect(() => {
-    if (!authReady || !user || !project || !openRound || !activeMemberId) {
+    if (
+      !authReady ||
+      !user ||
+      !project ||
+      !openRound ||
+      !isVotingOpen ||
+      !activeMemberId
+    ) {
       setParticipationStatus(null);
       setOwnSubmittedBallot(null);
       setParticipationLoading(false);
@@ -238,11 +247,25 @@ export function LogoGalleryPage({
     );
 
     return () => unsubscribe();
-  }, [authReady, user, project, openRound?.roundId, activeMemberId]);
+  }, [
+    authReady,
+    user,
+    project,
+    openRound?.roundId,
+    isVotingOpen,
+    activeMemberId,
+  ]);
 
-  // Same-session read-back ONLY: fetch private ballot ONLY when sessionOwnerUid === user.uid
+  // Same-session read-back ONLY when round is open for voting & sessionOwnerUid === user.uid
   useEffect(() => {
-    if (!authReady || !user || !project || !openRound || !activeMemberId) {
+    if (
+      !authReady ||
+      !user ||
+      !project ||
+      !openRound ||
+      !isVotingOpen ||
+      !activeMemberId
+    ) {
       return;
     }
 
@@ -298,13 +321,14 @@ export function LogoGalleryPage({
     project,
     openRound?.roundId,
     openRound?.votingMethod,
+    isVotingOpen,
     activeMemberId,
     participationStatus,
   ]);
 
-  // Load saved local draft whenever memberId or openRound changes
+  // Load saved local draft whenever memberId or open voting round changes
   useEffect(() => {
-    if (!openRound || !activeMemberId) {
+    if (!openRound || !isVotingOpen || !activeMemberId) {
       setDraft(
         createEmptyVotingDraft(
           activeMemberId,
@@ -322,11 +346,11 @@ export function LogoGalleryPage({
     );
     setDraft(loaded);
     setDraftWarning(null);
-  }, [activeMemberId, openRound?.roundId, openRound?.votingMethod]);
+  }, [activeMemberId, openRound?.roundId, openRound?.votingMethod, isVotingOpen]);
 
-  // Reconcile draft against live active options & round settings
+  // Reconcile draft against live active options & round settings (voting mode only)
   useEffect(() => {
-    if (!openRound || !activeMemberId || optionsLoading) return;
+    if (!openRound || !isVotingOpen || !activeMemberId || optionsLoading) return;
     const validIds = new Set(options.map((opt) => opt.optionId));
 
     setDraft((prev) => {
@@ -378,6 +402,7 @@ export function LogoGalleryPage({
   };
 
   const ensureMemberBeforeEdit = (): boolean => {
+    if (!isVotingOpen) return false;
     if (!activeMemberId) {
       setDraftWarning('Vui lòng chọn tên trước khi bình chọn.');
       return false;
@@ -431,7 +456,7 @@ export function LogoGalleryPage({
   };
 
   const handleResetDraft = () => {
-    if (!openRound || !activeMemberId) return;
+    if (!openRound || !isVotingOpen || !activeMemberId) return;
     clearVotingDraft(activeMemberId, openRound.roundId);
     setDraft(
       createEmptyVotingDraft(
@@ -446,7 +471,7 @@ export function LogoGalleryPage({
   };
 
   const handleRestoreOwnSubmittedBallot = () => {
-    if (!ownSubmittedBallot) return;
+    if (!isVotingOpen || !ownSubmittedBallot) return;
     const hydrated = hydrateDraftFromBallot(ownSubmittedBallot);
     commitDraftUpdate(hydrated);
   };
@@ -466,11 +491,13 @@ export function LogoGalleryPage({
     : null;
 
   const isDeadlinePassed = Boolean(
-    openRound?.deadlineAtMs && nowMs > openRound.deadlineAtMs
+    isVotingOpen && openRound?.deadlineAtMs && nowMs > openRound.deadlineAtMs
   );
 
   const handleConfirmSubmitBallot = async () => {
-    if (!project || !openRound || !selectedMember || !user) return;
+    if (!project || !openRound || !isVotingOpen || !selectedMember || !user) {
+      return;
+    }
 
     setSubmitError(null);
     setIsSubmitting(true);
@@ -543,7 +570,7 @@ export function LogoGalleryPage({
   const hasAnyContent = hasAnyDraftContent(draft);
   const trimmedLogoComments = getTrimmedLogoComments(draft.logoComments);
   const trimmedGeneralComment = draft.generalComment.trim();
-  const showStickyActionBar = Boolean(openRound && options.length > 0);
+  const showStickyActionBar = Boolean(isVotingOpen && options.length > 0);
 
   const currentServerStatus: ParticipationState =
     participationStatus?.status ?? 'not_participated';
@@ -607,40 +634,66 @@ export function LogoGalleryPage({
         </h1>
 
         {!roundLoading && openRound && (
-          <div className="text-sm text-[#5F665D] flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
+          <div className="text-sm text-[#5F665D] flex flex-wrap items-center gap-x-2.5 gap-y-1.5 tabular-nums">
             <span className="font-medium text-[#232924]">{openRound.name}</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {getConciseMethodHint(
-                openRound.votingMethod,
-                openRound.maxSelections
-              )}
-            </span>
-            {openRound.deadlineAtMs && (
+            {isExhibitionMode ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span
-                  className={[
-                    'inline-flex items-center gap-1',
-                    isDeadlinePassed ? 'text-[#A63429] font-medium' : '',
-                  ].join(' ')}
-                >
-                  <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
-                  {isDeadlinePassed
-                    ? 'Đã hết hạn'
-                    : `Hạn: ${formatDeadlineLabel(openRound.deadlineAtMs)}`}
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#F3EFE4] border border-[#DDD4BF] text-[#6E4F1D] font-medium text-xs">
+                  Thưởng lãm
                 </span>
+                {options.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{options.length} phương án</span>
+                  </>
+                )}
               </>
-            )}
-            {selectedMember && !participationLoading && hasExistingBallot && (
+            ) : (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-medium text-[#2E6B55]">
-                  {PARTICIPATION_STATUS_LABELS[currentServerStatus]}
+                <span>
+                  {getConciseMethodHint(
+                    openRound.votingMethod,
+                    openRound.maxSelections
+                  )}
                 </span>
+                {openRound.deadlineAtMs && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={[
+                        'inline-flex items-center gap-1',
+                        isDeadlinePassed ? 'text-[#A63429] font-medium' : '',
+                      ].join(' ')}
+                    >
+                      <CalendarClock
+                        className="w-3.5 h-3.5"
+                        aria-hidden="true"
+                      />
+                      {isDeadlinePassed
+                        ? 'Đã hết hạn'
+                        : `Hạn: ${formatDeadlineLabel(openRound.deadlineAtMs)}`}
+                    </span>
+                  </>
+                )}
+                {selectedMember && !participationLoading && hasExistingBallot && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-medium text-[#2E6B55]">
+                      {PARTICIPATION_STATUS_LABELS[currentServerStatus]}
+                    </span>
+                  </>
+                )}
               </>
             )}
           </div>
+        )}
+
+        {isExhibitionMode && (
+          <p className="text-[15px] text-[#4E564D] leading-relaxed pt-1 max-w-2xl">
+            Mời quý vị xem các phương án thiết kế. Chức năng bình chọn sẽ mở sau.
+          </p>
         )}
 
         {openRound?.instructions && (
@@ -649,7 +702,7 @@ export function LogoGalleryPage({
           </p>
         )}
 
-        {ownSubmittedBallot && !isDeadlinePassed && (
+        {isVotingOpen && ownSubmittedBallot && !isDeadlinePassed && (
           <div className="pt-1">
             <button
               type="button"
@@ -662,8 +715,8 @@ export function LogoGalleryPage({
         )}
       </div>
 
-      {/* Confirmed Submission Notice */}
-      {confirmedBanner && (
+      {/* Confirmed Submission Notice (Voting mode only) */}
+      {isVotingOpen && confirmedBanner && (
         <div
           role="status"
           className="rounded-2xl border border-[#B3DBC7] bg-[#EAF5EF]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#174E39] shadow-[0_8px_24px_-14px_rgba(31,110,80,0.22)]"
@@ -690,8 +743,9 @@ export function LogoGalleryPage({
         </div>
       )}
 
-      {/* Privacy & Overwrite Warning (Different Device/Session) */}
-      {selectedMember &&
+      {/* Privacy & Overwrite Warning (Different Device/Session — Voting mode only) */}
+      {isVotingOpen &&
+        selectedMember &&
         openRound &&
         !participationLoading &&
         isOtherSessionBallot &&
@@ -712,8 +766,8 @@ export function LogoGalleryPage({
           </div>
         )}
 
-      {/* Deadline Passed Warning */}
-      {openRound && isDeadlinePassed && (
+      {/* Deadline Passed Warning (Voting mode only) */}
+      {isVotingOpen && openRound && isDeadlinePassed && (
         <div
           role="alert"
           className="rounded-2xl border border-[#F0C6C2] bg-[#FDF2F1]/95 backdrop-blur-md px-4 py-3 flex items-center gap-2.5 text-sm text-[#7F241C]"
@@ -726,8 +780,8 @@ export function LogoGalleryPage({
         </div>
       )}
 
-      {/* Selection Limit / Inline Warning */}
-      {draftWarning && (
+      {/* Selection Limit / Inline Warning (Voting mode only) */}
+      {isVotingOpen && draftWarning && (
         <div
           role="alert"
           className="rounded-2xl border border-[#E8CFA1] bg-[#FBF3E4]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#633F0D]"
@@ -758,8 +812,8 @@ export function LogoGalleryPage({
       ) : !openRound ? (
         <EmptyState
           icon={<Images className="w-5 h-5" />}
-          title="Chưa mở bình chọn"
-          description="Dự án này hiện chưa có vòng bình chọn đang mở."
+          title="Chưa mở thưởng lãm hoặc bình chọn"
+          description="Dự án này hiện chưa có vòng thưởng lãm hay bình chọn đang mở."
           actionLabel="Xem kết quả"
           onAction={() =>
             onNavigate({
@@ -777,17 +831,33 @@ export function LogoGalleryPage({
         />
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div
+            className={
+              isExhibitionMode
+                ? 'grid grid-cols-1 md:grid-cols-2 gap-7 sm:gap-8'
+                : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
+            }
+          >
             {options.map((option) => (
               <LogoOptionCard
                 key={option.optionId}
                 option={option}
                 votingMethod={openRound.votingMethod}
-                isSelected={draft.selectedOptionIds.includes(option.optionId)}
-                isFavorite={draft.favoriteOptionId === option.optionId}
-                rankIndex={getOptionRankIndex(draft, option.optionId)}
-                commentValue={draft.logoComments[option.optionId] ?? ''}
+                isSelected={
+                  isVotingOpen &&
+                  draft.selectedOptionIds.includes(option.optionId)
+                }
+                isFavorite={
+                  isVotingOpen && draft.favoriteOptionId === option.optionId
+                }
+                rankIndex={
+                  isVotingOpen ? getOptionRankIndex(draft, option.optionId) : null
+                }
+                commentValue={
+                  isVotingOpen ? draft.logoComments[option.optionId] ?? '' : ''
+                }
                 disabled={isDeadlinePassed || isSubmitting}
+                exhibitionMode={isExhibitionMode}
                 onToggleSelect={handleToggleSelect}
                 onToggleFavorite={handleToggleFavorite}
                 onSetRank={handleSetRank}
@@ -799,71 +869,78 @@ export function LogoGalleryPage({
             ))}
           </div>
 
-          {/* Mutually-Exclusive "Chưa có phương án phù hợp" Toggle */}
-          <button
-            type="button"
-            disabled={isDeadlinePassed || isSubmitting}
-            onClick={handleToggleNoneSuitable}
-            aria-pressed={draft.noneSelected}
-            className={[
-              'w-full min-h-[52px] px-5 rounded-2xl text-[15px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-all border disabled:opacity-50 disabled:cursor-not-allowed',
-              draft.noneSelected
-                ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55] shadow-[0_8px_22px_-8px_rgba(46,107,85,0.5)] hover:bg-[#225341]'
-                : 'bg-[#FFFDF9]/86 backdrop-blur-md text-[#232924] border-[#E2DDD0] shadow-[0_8px_24px_-16px_rgba(44,40,30,0.12)] hover:border-[#2E6B55] hover:bg-[#FFFFFF]',
-            ].join(' ')}
-          >
-            {draft.noneSelected ? (
-              <Check className="w-5 h-5" aria-hidden="true" />
-            ) : (
-              <Slash className="w-4 h-4 text-[#5F665D]" aria-hidden="true" />
-            )}
-            <span>Chưa có phương án phù hợp</span>
-          </button>
-
-          {/* General Round Comment */}
-          <Card padding="md" className="space-y-2.5">
-            <label
-              htmlFor="round-general-comment"
-              className="block text-sm font-semibold text-[#232924]"
-            >
-              Góp ý chung
-            </label>
-
-            <textarea
-              id="round-general-comment"
-              rows={3}
-              disabled={isDeadlinePassed || isSubmitting}
-              maxLength={GENERAL_COMMENT_MAX}
-              value={draft.generalComment}
-              onChange={(event) =>
-                handleChangeGeneralComment(event.target.value)
-              }
-              placeholder="Nhập góp ý chung (không bắt buộc)..."
-              className="w-full rounded-xl bg-[#F7F5EE] border border-[#E2DDD0] px-4 py-3 text-[15px] text-[#232924] placeholder:text-[#8C9187] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15 disabled:opacity-60 resize-y"
-            />
-
-            {draft.generalComment.length > 0 && (
-              <div className="flex items-center justify-between text-xs text-[#5F665D] tabular-nums">
-                <span>
-                  {draft.generalComment.length}/{GENERAL_COMMENT_MAX}
-                </span>
-                {!isDeadlinePassed && !isSubmitting && (
-                  <button
-                    type="button"
-                    onClick={() => handleChangeGeneralComment('')}
-                    className="font-medium text-[#5F665D] hover:text-[#232924] hover:underline cursor-pointer"
-                  >
-                    Xóa
-                  </button>
+          {isVotingOpen && (
+            <>
+              {/* Mutually-Exclusive "Chưa có phương án phù hợp" Toggle */}
+              <button
+                type="button"
+                disabled={isDeadlinePassed || isSubmitting}
+                onClick={handleToggleNoneSuitable}
+                aria-pressed={draft.noneSelected}
+                className={[
+                  'w-full min-h-[52px] px-5 rounded-2xl text-[15px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-all border disabled:opacity-50 disabled:cursor-not-allowed',
+                  draft.noneSelected
+                    ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55] shadow-[0_8px_22px_-8px_rgba(46,107,85,0.5)] hover:bg-[#225341]'
+                    : 'bg-[#FFFDF9]/86 backdrop-blur-md text-[#232924] border-[#E2DDD0] shadow-[0_8px_24px_-16px_rgba(44,40,30,0.12)] hover:border-[#2E6B55] hover:bg-[#FFFFFF]',
+                ].join(' ')}
+              >
+                {draft.noneSelected ? (
+                  <Check className="w-5 h-5" aria-hidden="true" />
+                ) : (
+                  <Slash
+                    className="w-4 h-4 text-[#5F665D]"
+                    aria-hidden="true"
+                  />
                 )}
-              </div>
-            )}
-          </Card>
+                <span>Chưa có phương án phù hợp</span>
+              </button>
+
+              {/* General Round Comment */}
+              <Card padding="md" className="space-y-2.5">
+                <label
+                  htmlFor="round-general-comment"
+                  className="block text-sm font-semibold text-[#232924]"
+                >
+                  Góp ý chung
+                </label>
+
+                <textarea
+                  id="round-general-comment"
+                  rows={3}
+                  disabled={isDeadlinePassed || isSubmitting}
+                  maxLength={GENERAL_COMMENT_MAX}
+                  value={draft.generalComment}
+                  onChange={(event) =>
+                    handleChangeGeneralComment(event.target.value)
+                  }
+                  placeholder="Nhập góp ý chung (không bắt buộc)..."
+                  className="w-full rounded-xl bg-[#F7F5EE] border border-[#E2DDD0] px-4 py-3 text-[15px] text-[#232924] placeholder:text-[#8C9187] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15 disabled:opacity-60 resize-y"
+                />
+
+                {draft.generalComment.length > 0 && (
+                  <div className="flex items-center justify-between text-xs text-[#5F665D] tabular-nums">
+                    <span>
+                      {draft.generalComment.length}/{GENERAL_COMMENT_MAX}
+                    </span>
+                    {!isDeadlinePassed && !isSubmitting && (
+                      <button
+                        type="button"
+                        onClick={() => handleChangeGeneralComment('')}
+                        className="font-medium text-[#5F665D] hover:text-[#232924] hover:underline cursor-pointer"
+                      >
+                        Xóa
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Card>
+            </>
+          )}
         </div>
       )}
 
-      {/* Single Fixed Bottom Action Bar (Zero overlap on mobile) */}
-      {showStickyActionBar && openRound && (
+      {/* Single Fixed Bottom Action Bar (Voting mode only) */}
+      {showStickyActionBar && openRound && isVotingOpen && (
         <div
           role="region"
           aria-label="Gửi phiếu bình chọn"
@@ -914,18 +991,19 @@ export function LogoGalleryPage({
           option={viewingOption}
           initialImageIndex={viewerState?.imageIndex ?? 0}
           votingMethod={openRound.votingMethod}
+          exhibitionMode={isExhibitionMode}
           isSelected={
-            viewingOption
+            isVotingOpen && viewingOption
               ? draft.selectedOptionIds.includes(viewingOption.optionId)
               : false
           }
           isFavorite={
-            viewingOption
+            isVotingOpen && viewingOption
               ? draft.favoriteOptionId === viewingOption.optionId
               : false
           }
           rankIndex={
-            viewingOption
+            isVotingOpen && viewingOption
               ? getOptionRankIndex(draft, viewingOption.optionId)
               : null
           }
@@ -936,9 +1014,9 @@ export function LogoGalleryPage({
         />
       )}
 
-      {/* Concise Confirmation & Overwrite Warning Modal */}
+      {/* Concise Confirmation & Overwrite Warning Modal (Voting mode only) */}
       <Modal
-        isOpen={isSubmitModalOpen}
+        isOpen={isVotingOpen && isSubmitModalOpen}
         onClose={() => {
           if (!isSubmitting) {
             setIsSubmitModalOpen(false);
