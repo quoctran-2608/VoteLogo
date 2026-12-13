@@ -35,11 +35,13 @@
 
 ## 3. Nguyên tắc thiết kế (Design System)
 
-### Phong cách: Minimal Editorial Gallery
-- Tối giản, tinh tế, hiện đại, chuyên nghiệp; lấy **hình ảnh thiết kế logo làm trung tâm**.
-- **Trình bày công bằng:** Tất cả thẻ phương án sử dụng chung kích thước khung ảnh (`aspect-[4/3]`), khoảng đệm đồng đều, giữ nguyên tỷ lệ gốc (`object-contain`, không cắt xén/bóp méo), giữ cố định thứ tự do Admin thiết lập.
-- **Tối ưu di động & người lớn tuổi:** Chữ rõ (`15px–16px`), tương phản cao, nút lựa chọn lớn (`min-h-[48px]`), luôn kèm chữ và biểu tượng (không chỉ dựa vào màu sắc), thanh thao tác cố định gọn gàng ở vùng ngón cái.
-- Không sử dụng gradient sặc sỡ, hiệu ứng phức tạp, họa tiết Phật giáo dư thừa, hoặc pill/badge tĩnh cho metadata.
+### Phong cách: Minimal Editorial Gallery & Radical Simplicity (UX Cleanup)
+- Tối giản triệt để trải nghiệm người dùng (**Radical Simplicity**): người dùng chỉ cần **chọn tên → chọn dự án → xem logo → bình chọn và góp ý**.
+- **Không phơi bày nội dung kỹ thuật hay giải thích thừa:** Loại bỏ slogan, tiêu đề phụ, tiếng Anh trang trí, mô tả cách hệ thống vận hành (Firebase, bản nháp cục bộ, phiên truy cập, trọng số) và các thẻ chỉ chứa văn bản giải thích.
+- **Điều hướng tinh gọn theo ngữ cảnh:** Bỏ thanh điều hướng 4 mục (desktop & mobile) và bỏ footer lặp lại; header chỉ còn nút quay lại theo ngữ cảnh cùng tên thành viên để đổi tên, đảm bảo chỉ duy nhất một thanh thao tác cố định ở đáy màn hình bình chọn trên mobile (không chồng lấn). Không hiển thị nút Quản trị nổi bật trong luồng bình chọn (giữ nguyên đường truy cập Admin `#/admin` và liên kết kín đáo ngoài luồng bỏ phiếu).
+- **Chọn tên chủ động & Dự án tối giản:** Màn hình chọn tên chỉ gồm tiêu đề *"Chọn tên của mình"*, danh sách tên (không tự động chọn thành viên đầu tiên), lựa chọn *"Tên khác"* và nút *"Tiếp tục"*. Trang dự án chỉ hiển thị tên dự án, ảnh bìa thật nếu có (bỏ ảnh minh họa giả), số phương án chính xác, trạng thái tham gia cá nhân và nút hành động ngắn gọn (1–5 từ).
+- **Trình bày công bằng & Cảnh báo cốt lõi:** Tất cả thẻ phương án dùng chung khung ảnh (`aspect-[4/3]`, `object-contain`, không cắt xén/bóp méo), giữ thứ tự cố định của Admin; giữ lại ngắn gọn các cảnh báo quan trọng về quyền riêng tư, ghi đè phiếu, hết hạn và lỗi gửi dữ liệu.
+- **Tối ưu di động & người lớn tuổi:** Chữ rõ (`15px–16px`), tương phản cao, nút lựa chọn lớn (`min-h-[48px]`), luôn kèm chữ và biểu tượng (không chỉ dựa vào màu sắc).
 
 ### Bảng màu chuẩn
 - **Background (Canvas):** `#FAF9F6`
@@ -146,3 +148,10 @@
 - [x] Biểu mẫu & biểu ngữ ghi nhận quyết định phê duyệt thiết kế từ người có thẩm quyền (logo, phiên bản, người phê duyệt, ngày, lý do, hoặc chưa quyết định / yêu cầu chỉnh sửa) — không tự động chọn phương án nhiều phiếu nhất.
 - [x] Xuất dữ liệu theo từng vòng định dạng CSV UTF-8 BOM (chống formula injection) và JSON (kèm metadata, URL ảnh tham khảo và thông báo rõ không phải bản sao lưu file ảnh).
 - [x] Kiểm tra và xác nhận nhân bản vòng giữ nguyên nội dung thiết kế & ảnh Cloudinary nhưng không sao chép phiếu, trạng thái tham gia, kết quả công bố hay quyết định phê duyệt.
+
+### Chặng UX Cleanup — Radical Simplicity (Hoàn thành)
+- [x] Loại bỏ slogan, tiếng Anh trang trí, mô tả dư thừa, giải thích cơ chế kỹ thuật (Firebase, bản nháp, phiên, trọng số) và các thẻ chỉ chứa văn bản giải thích trên toàn bộ luồng thành viên.
+- [x] Tinh gọn màn hình Chọn tên (`NameSelectionPage`): chỉ gồm tiêu đề *"Chọn tên của mình"*, danh sách tên, lựa chọn *"Tên khác"* nội tuyến và nút *"Tiếp tục"*; bỏ tự động chọn thành viên đầu tiên ở lần truy cập đầu.
+- [x] Tinh gọn trang Dự án (`ProjectsPage`): chỉ hiển thị tên dự án, ảnh bìa thật nếu có (loại bỏ ảnh minh họa giả), số phương án chính xác, trạng thái cá nhân theo thời gian thực (`participationStatus`) và nút hành động ngắn gọn.
+- [x] Bỏ thanh điều hướng 4 mục (desktop & mobile), bỏ footer lặp lại và nút Quản trị nổi bật trong luồng bình chọn; thay bằng `MemberHeader` tối giản (nút quay lại theo ngữ cảnh + tên thành viên đổi tên) và đảm bảo không chồng lấn thanh cố định trên mobile.
+- [x] Rút gọn toàn bộ nhãn và nút trên `LogoGalleryPage`, `LogoOptionCard`, `FullScreenImageViewer` và `ResultsPage` (ưu tiên 1–5 từ), đồng thời giữ nguyên toàn bộ chức năng, bảng màu, backend/Firestore và các cảnh báo ngắn gọn về quyền riêng tư, ghi đè phiếu, hết hạn và lỗi gửi dữ liệu.

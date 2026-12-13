@@ -111,11 +111,7 @@ export function FullScreenImageViewer({
             {option.conceptName ? ` — ${option.conceptName}` : ''}
           </div>
           <div className="text-xs text-white/70 tabular-nums">
-            Ảnh {safeIndex + 1} / {option.images.length}
-            {activeImage.isCover ? ' · Ảnh đại diện' : ' · Ảnh biến thể / mockup'}
-            {activeImage.width > 0 && activeImage.height > 0
-              ? ` · ${activeImage.width} × ${activeImage.height} px`
-              : ''}
+            Ảnh {safeIndex + 1}/{option.images.length}
           </div>
         </div>
 
@@ -241,7 +237,7 @@ export function FullScreenImageViewer({
             </div>
           ) : (
             <div className="text-xs text-white/60">
-              Phương án {option.code} · 1 ảnh thiết kế
+              Phương án {option.code}
             </div>
           )}
 
@@ -281,9 +277,7 @@ export function FullScreenImageViewer({
                   ].join(' ')}
                 >
                   {isSelected && <Check className="w-4 h-4" />}
-                  {isSelected
-                    ? `Đã chọn Phương án ${option.code}`
-                    : `Chọn Phương án ${option.code}`}
+                  {isSelected ? 'Đã chọn' : 'Chọn'}
                 </button>
 
                 {votingMethod === 'multiple_with_favorite' && (

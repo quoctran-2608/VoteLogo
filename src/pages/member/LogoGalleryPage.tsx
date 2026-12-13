@@ -1,17 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarClock,
   Check,
   CheckCircle2,
   Images,
-  Layers,
   Lock,
-  MessageSquare,
   RotateCcw,
   Send,
-  ShieldCheck,
   Slash,
   Star,
 } from 'lucide-react';
@@ -31,14 +27,13 @@ import type {
   ParticipationState,
   ParticipationStatusRecord,
   SubmittedParticipationState,
+  VotingMethod,
   VotingRoundRecord,
 } from '../../types';
 import {
   formatDeadlineLabel,
-  formatTimestampLabel,
   GENERAL_COMMENT_MAX,
   PARTICIPATION_STATUS_LABELS,
-  VOTING_METHOD_META,
 } from '../../utils/validation';
 import {
   applySetGeneralComment,
@@ -47,7 +42,6 @@ import {
   applyToggleFavoriteOption,
   applyToggleNoneSuitable,
   applyToggleOptionSelection,
-  buildDraftSelectionLabels,
   clearVotingDraft,
   createEmptyVotingDraft,
   deriveParticipationState,
@@ -55,7 +49,6 @@ import {
   getDraftSelectedCount,
   getOptionRankIndex,
   getTrimmedLogoComments,
-  getVotingMethodInstructionLine,
   hasAnyDraftContent,
   hydrateDraftFromBallot,
   loadVotingDraft,
@@ -76,6 +69,26 @@ import { FullScreenImageViewer } from '../../components/member/FullScreenImageVi
 interface LogoGalleryPageProps {
   projectSlug: string;
   onNavigate: (route: AppRoute) => void;
+}
+
+function getConciseMethodHint(
+  method: VotingMethod,
+  maxSelections: number | null
+): string {
+  switch (method) {
+    case 'single_choice':
+      return 'Chọn 1 logo';
+    case 'multiple_choice':
+      return maxSelections !== null
+        ? `Chọn tối đa ${maxSelections} logo`
+        : 'Chọn nhiều logo';
+    case 'top_3_ranking':
+      return 'Xếp hạng Top 3';
+    case 'multiple_with_favorite':
+      return maxSelections !== null
+        ? `Chọn tối đa ${maxSelections} logo · 1 ưu tiên nhất`
+        : 'Chọn nhiều logo · 1 ưu tiên nhất';
+  }
 }
 
 export function LogoGalleryPage({
@@ -115,7 +128,6 @@ export function LogoGalleryPage({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmedBanner, setConfirmedBanner] = useState<{
     status: SubmittedParticipationState;
-    submittedAtMs: number;
     replacedExisting: boolean;
   } | null>(null);
 
@@ -188,9 +200,7 @@ export function LogoGalleryPage({
         setOptionsLoading(false);
       },
       () => {
-        setOptionsError(
-          'Không thể tải danh sách phương án logo của vòng đang mở. Vui lòng thử lại.'
-        );
+        setOptionsError('Không thể tải danh sách phương án. Vui lòng thử lại.');
         setOptionsLoading(false);
       }
     );
@@ -240,7 +250,6 @@ export function LogoGalleryPage({
       !participationStatus ||
       participationStatus.sessionOwnerUid !== user.uid
     ) {
-      // Different session or not yet participated -> NEVER read private ballots/{memberId}
       setOwnSubmittedBallot(null);
       return;
     }
@@ -258,7 +267,6 @@ export function LogoGalleryPage({
         if (cancelled) return;
         setOwnSubmittedBallot(ballot);
 
-        // Hydrate editor once per submitted version if no newer unsaved draft edits exist
         if (ballot && hydratedBallotMarkerRef.current !== marker) {
           hydratedBallotMarkerRef.current = marker;
           const existingLocal = loadVotingDraft(
@@ -316,7 +324,7 @@ export function LogoGalleryPage({
     setDraftWarning(null);
   }, [activeMemberId, openRound?.roundId, openRound?.votingMethod]);
 
-  // Reconcile draft against live active options & round settings (without overwriting while loading)
+  // Reconcile draft against live active options & round settings
   useEffect(() => {
     if (!openRound || !activeMemberId || optionsLoading) return;
     const validIds = new Set(options.map((opt) => opt.optionId));
@@ -371,9 +379,7 @@ export function LogoGalleryPage({
 
   const ensureMemberBeforeEdit = (): boolean => {
     if (!activeMemberId) {
-      setDraftWarning(
-        'Vui lòng chọn tên thành viên trước để hệ thống lưu bản nháp lựa chọn và góp ý của bạn.'
-      );
+      setDraftWarning('Vui lòng chọn tên trước khi bình chọn.');
       return false;
     }
     return true;
@@ -481,16 +487,13 @@ export function LogoGalleryPage({
       });
 
       if (!result.ok) {
-        // Keep local draft 100% intact and NEVER show success
         setSubmitError(result.error);
         return;
       }
 
-      // Firestore confirmed the atomic write!
       setIsSubmitModalOpen(false);
       setConfirmedBanner({
         status: result.participationState,
-        submittedAtMs: result.submittedAtMs,
         replacedExisting: hadExisting,
       });
       setDraftWarning(null);
@@ -501,7 +504,7 @@ export function LogoGalleryPage({
 
   if (projectsLoading) {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <GallerySkeleton count={3} />
       </div>
     );
@@ -509,37 +512,28 @@ export function LogoGalleryPage({
 
   if (!project) {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <EmptyState
           icon={<Images className="w-5 h-5" />}
-          title="Chưa tìm thấy dự án"
-          description="Quay lại danh sách dự án để chọn dự án đang mở."
-          actionLabel="Về danh sách dự án"
+          title="Không tìm thấy dự án"
+          description="Quay lại danh sách dự án."
+          actionLabel="Về dự án"
           onAction={() => onNavigate({ area: 'member', page: 'projects' })}
         />
       </div>
     );
   }
 
-  const openMethodMeta = openRound
-    ? VOTING_METHOD_META[openRound.votingMethod]
-    : null;
   const selectedCount = getDraftSelectedCount(draft);
   const commentCounts = getDraftCommentCounts(draft);
   const derivedState = deriveParticipationState(draft);
   const hasAnyContent = hasAnyDraftContent(draft);
-  const selectionLabels = buildDraftSelectionLabels(draft, options);
   const trimmedLogoComments = getTrimmedLogoComments(draft.logoComments);
   const trimmedGeneralComment = draft.generalComment.trim();
   const showStickyActionBar = Boolean(openRound && options.length > 0);
 
   const currentServerStatus: ParticipationState =
     participationStatus?.status ?? 'not_participated';
-  const isOwnSessionBallot = Boolean(
-    participationStatus &&
-      user &&
-      participationStatus.sessionOwnerUid === user.uid
-  );
   const isOtherSessionBallot = Boolean(
     participationStatus &&
       user &&
@@ -548,18 +542,12 @@ export function LogoGalleryPage({
   const hasExistingBallot = Boolean(participationStatus);
 
   const primaryCtaLabel = (() => {
-    if (hasExistingBallot) {
-      return derivedState === 'comment_only'
-        ? 'Gửi góp ý thay thế'
-        : 'Gửi phiếu thay thế';
-    }
-    if (derivedState === 'comment_only') {
-      return 'Gửi góp ý';
-    }
+    if (hasExistingBallot) return 'Cập nhật phiếu';
+    if (derivedState === 'comment_only') return 'Gửi góp ý';
     return 'Gửi phiếu';
   })();
 
-  const stickyCountHeadline = (() => {
+  const stickySummaryText = (() => {
     if (!openRound) return '';
     const commentSuffix =
       commentCounts.totalCommentCount > 0
@@ -567,408 +555,215 @@ export function LogoGalleryPage({
         : '';
 
     if (draft.noneSelected) {
-      return `Chưa có phương án phù hợp${commentSuffix}`;
+      return `Chưa có PA phù hợp${commentSuffix}`;
     }
     if (derivedState === 'comment_only') {
-      return `Chỉ góp ý (${commentCounts.totalCommentCount} góp ý · chưa chọn logo)`;
+      return `${commentCounts.totalCommentCount} góp ý`;
     }
     if (openRound.votingMethod === 'top_3_ranking') {
       return selectedCount > 0
-        ? `Đã xếp hạng: ${selectedCount} / 3 phương án${commentSuffix}`
-        : 'Chưa chọn phương án hoặc nhập góp ý';
+        ? `Xếp hạng ${selectedCount}/3${commentSuffix}`
+        : 'Chưa chọn logo';
     }
     if (openRound.votingMethod === 'single_choice') {
       return selectedCount > 0
-        ? `Đã chọn: 1 / 1 phương án${commentSuffix}`
-        : 'Chưa chọn phương án hoặc nhập góp ý';
+        ? `Đã chọn 1/1${commentSuffix}`
+        : 'Chưa chọn logo';
     }
     if (openRound.maxSelections !== null) {
       return selectedCount > 0
-        ? `Đã chọn: ${selectedCount} / ${openRound.maxSelections} phương án${commentSuffix}`
-        : 'Chưa chọn phương án hoặc nhập góp ý';
+        ? `Đã chọn ${selectedCount}/${openRound.maxSelections}${commentSuffix}`
+        : 'Chưa chọn logo';
     }
     return selectedCount > 0
-      ? `Đã chọn: ${selectedCount} phương án${commentSuffix}`
-      : 'Chưa chọn phương án hoặc nhập góp ý';
+      ? `Đã chọn ${selectedCount}${commentSuffix}`
+      : 'Chưa chọn logo';
   })();
 
   return (
     <div
       className={[
-        'max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8',
-        showStickyActionBar ? 'pb-40 sm:pb-36' : '',
+        'max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6',
+        showStickyActionBar ? 'pb-28' : '',
       ].join(' ')}
     >
-      {/* Top Contextual Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigate({ area: 'member', page: 'projects' })}
-          className="inline-flex items-center gap-2 text-sm font-medium text-[#73736D] hover:text-[#262626] min-h-[44px] cursor-pointer transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Danh sách dự án</span>
-        </button>
-
-        {/* Live Firestore Project Switcher Tabs */}
-        <div
-          role="tablist"
-          aria-label="Chuyển đổi dự án"
-          className="inline-flex items-center p-1 bg-[#EFECE5] rounded-lg gap-1 max-w-full overflow-x-auto"
-        >
-          {projects.map((item) => {
-            const isActive = item.slug === project.slug;
-            return (
-              <button
-                key={item.projectId}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() =>
-                  onNavigate({
-                    area: 'member',
-                    page: 'gallery',
-                    projectSlug: item.slug,
-                  })
-                }
-                className={[
-                  'px-3.5 py-2 text-xs sm:text-sm font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[40px]',
-                  isActive
-                    ? 'bg-[#FFFFFF] text-[#262626]'
-                    : 'text-[#73736D] hover:text-[#262626]',
-                ].join(' ')}
-              >
-                {item.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Editorial Project Heading (Unbiased — never shows other members' votes/results) */}
-      <div className="pb-5 border-b border-[#E5E2DA] space-y-2 max-w-3xl">
-        <div className="text-xs sm:text-sm text-[#73736D] flex flex-wrap items-center gap-2 tabular-nums">
-          <span className={openRound ? 'font-medium text-[#536B5D]' : ''}>
-            {roundLoading
-              ? 'Đang tìm vòng bình chọn đang mở...'
-              : openRound
-                ? `Đang mở: ${openRound.name}`
-                : 'Chưa có vòng bình chọn đang mở'}
-          </span>
-          {openRound && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{options.length} phương án logo</span>
-            </>
-          )}
-          {selectedMember && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>Người tham gia: {selectedMember.displayName}</span>
-            </>
-          )}
-          {selectedMember && openRound && !participationLoading && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span
-                className={
-                  currentServerStatus === 'not_participated'
-                    ? 'text-[#73736D]'
-                    : 'font-semibold text-[#536B5D]'
-                }
-              >
-                Trạng thái: {PARTICIPATION_STATUS_LABELS[currentServerStatus]}
-              </span>
-            </>
-          )}
-        </div>
+      {/* Clean Project & Round Heading */}
+      <div className="pb-5 border-b border-[#E5E2DA] space-y-2">
         <h1 className="text-2xl sm:text-3xl font-semibold text-[#262626]">
           {project.name}
         </h1>
-        {project.description && (
-          <p className="text-[15px] text-[#73736D] leading-relaxed">
-            {project.description}
+
+        {!roundLoading && openRound && (
+          <div className="text-sm text-[#73736D] flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
+            <span className="font-medium text-[#262626]">{openRound.name}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {getConciseMethodHint(
+                openRound.votingMethod,
+                openRound.maxSelections
+              )}
+            </span>
+            {openRound.deadlineAtMs && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  className={[
+                    'inline-flex items-center gap-1',
+                    isDeadlinePassed ? 'text-[#9B3B2E] font-medium' : '',
+                  ].join(' ')}
+                >
+                  <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isDeadlinePassed
+                    ? 'Đã hết hạn'
+                    : `Hạn: ${formatDeadlineLabel(openRound.deadlineAtMs)}`}
+                </span>
+              </>
+            )}
+            {selectedMember && !participationLoading && hasExistingBallot && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-[#536B5D]">
+                  {PARTICIPATION_STATUS_LABELS[currentServerStatus]}
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
+        {openRound?.instructions && (
+          <p className="text-sm text-[#73736D] leading-relaxed pt-1 whitespace-pre-line max-w-3xl">
+            {openRound.instructions}
           </p>
+        )}
+
+        {ownSubmittedBallot && !isDeadlinePassed && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={handleRestoreOwnSubmittedBallot}
+              className="text-xs font-medium text-[#536B5D] hover:underline cursor-pointer"
+            >
+              Khôi phục phiếu đã gửi
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Prompt if member hasn't picked a name yet */}
-      {!selectedMember && (
-        <Card
-          padding="md"
-          className="bg-[#FAF9F6] border-[#C9A86A]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <p className="text-sm text-[#262626] leading-relaxed">
-            Vui lòng chọn tên của bạn để gửi phiếu bình chọn hoặc góp ý cho vòng
-            này.
-          </p>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => onNavigate({ area: 'member', page: 'select-name' })}
-          >
-            Chọn tên thành viên
-          </Button>
-        </Card>
-      )}
-
-      {/* Confirmed Submission Success Banner (Shown ONLY after Firestore confirms commit) */}
+      {/* Confirmed Submission Notice */}
       {confirmedBanner && (
-        <Card
-          padding="md"
+        <div
           role="status"
-          className="bg-[#EEF2EF] border-[#536B5D]/45 text-[#262626]"
+          className="rounded-xl border border-[#536B5D]/40 bg-[#EEF2EF] px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#262626]"
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <CheckCircle2
-                className="w-5 h-5 text-[#536B5D] shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <div className="space-y-1">
-                <div className="text-base font-semibold text-[#262626]">
-                  {confirmedBanner.replacedExisting
-                    ? 'Đã cập nhật phiếu thay thế thành công lên hệ thống'
-                    : 'Đã ghi nhận phiếu của bạn thành công lên hệ thống'}
-                </div>
-                <p className="text-sm text-[#4A534D] leading-relaxed">
-                  Trạng thái hiện tại:{' '}
-                  <strong>
-                    {PARTICIPATION_STATUS_LABELS[confirmedBanner.status]}
-                  </strong>{' '}
-                  · Xác nhận lúc{' '}
-                  <span className="tabular-nums">
-                    {formatTimestampLabel(confirmedBanner.submittedAtMs)}
-                  </span>
-                  . Bạn vẫn có thể điều chỉnh và gửi lại để cập nhật phiếu cũ
-                  trước khi vòng đóng.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setConfirmedBanner(null)}
-              className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 min-h-[32px] px-1 cursor-pointer"
-            >
-              Đóng
-            </button>
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2
+              className="w-4 h-4 text-[#536B5D] shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              {confirmedBanner.replacedExisting
+                ? 'Đã cập nhật phiếu.'
+                : 'Đã gửi phiếu.'}{' '}
+              ({PARTICIPATION_STATUS_LABELS[confirmedBanner.status]})
+            </span>
           </div>
-        </Card>
+          <button
+            type="button"
+            onClick={() => setConfirmedBanner(null)}
+            className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
       )}
 
-      {/* Session-Aware Participation Status Notice */}
-      {selectedMember && openRound && !participationLoading && isOwnSessionBallot && participationStatus && (
-        <Card
-          padding="sm"
-          className="bg-[#FFFFFF] border-[#536B5D]/35 text-sm text-[#262626]"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck
-                className="w-4 h-4 text-[#536B5D] shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <div className="space-y-0.5">
-                <div>
-                  Bạn đã gửi phiếu trong phiên này · Trạng thái:{' '}
-                  <strong className="text-[#536B5D]">
-                    {PARTICIPATION_STATUS_LABELS[participationStatus.status]}
-                  </strong>
-                  {participationStatus.updatedAtMs && (
-                    <span className="text-[#73736D] tabular-nums">
-                      {' '}
-                      ({formatTimestampLabel(participationStatus.updatedAtMs)})
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[#73736D]">
-                  Mọi thành viên đều có trọng số ngang nhau (1 phiếu / vòng). Nếu
-                  gửi lại, hệ thống sẽ cập nhật phiếu hiện tại, không tạo phiếu
-                  trùng.
-                </p>
-              </div>
-            </div>
-
-            {ownSubmittedBallot && (
-              <button
-                type="button"
-                onClick={handleRestoreOwnSubmittedBallot}
-                className="text-xs font-medium text-[#536B5D] hover:underline shrink-0 self-start sm:self-center cursor-pointer min-h-[36px]"
-              >
-                Tải lại đúng nội dung đã gửi
-              </button>
-            )}
-          </div>
-        </Card>
-      )}
-
+      {/* Privacy & Overwrite Warning (Different Device/Session) */}
       {selectedMember &&
         openRound &&
         !participationLoading &&
         isOtherSessionBallot &&
         participationStatus && (
-          <Card
-            padding="md"
-            className="bg-[#FAF3E6] border-[#C9A86A]/70 text-sm text-[#4F350B]"
+          <div
+            role="alert"
+            className="rounded-xl border border-[#C9A86A]/70 bg-[#FAF3E6] px-4 py-3 flex items-start gap-2.5 text-sm text-[#5C3D0E]"
           >
-            <div className="flex items-start gap-3">
-              <AlertTriangle
-                className="w-5 h-5 text-[#8A6220] shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <div className="space-y-1">
-                <div className="font-semibold text-[#262626]">
-                  {selectedMember.displayName} đã có phiếu từ phiên / thiết bị
-                  khác
-                </div>
-                <p className="text-xs sm:text-sm text-[#5C3D0E] leading-relaxed">
-                  Trạng thái đã ghi nhận:{' '}
-                  <strong>
-                    {PARTICIPATION_STATUS_LABELS[participationStatus.status]}
-                  </strong>
-                  {participationStatus.updatedAtMs
-                    ? ` (lúc ${formatTimestampLabel(participationStatus.updatedAtMs)})`
-                    : ''}
-                  . Để đảm bảo riêng tư, nội dung phiếu cũ không hiển thị trên
-                  phiên này. Bạn vẫn có thể tạo lựa chọn / góp ý mới và gửi phiếu
-                  thay thế trước khi vòng đóng.
-                </p>
-              </div>
-            </div>
-          </Card>
-        )}
-
-      {/* Auto-Discovered Open Voting Round Guidance Card */}
-      {!roundLoading && (
-        <Card padding="md" className="bg-[#FFFFFF]">
-          {openRound && openMethodMeta ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#73736D]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#536B5D]">
-                    <Layers className="w-4 h-4" aria-hidden="true" />
-                    Vòng #{openRound.roundNumber}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-medium text-[#262626]">
-                    {openMethodMeta.label}
-                    {(openRound.votingMethod === 'multiple_choice' ||
-                      openRound.votingMethod === 'multiple_with_favorite') &&
-                      (openRound.maxSelections !== null
-                        ? ` (tối đa ${openRound.maxSelections})`
-                        : ' (không giới hạn)')}
-                  </span>
-                </div>
-                <span
-                  className={[
-                    'inline-flex items-center gap-1.5 text-xs',
-                    isDeadlinePassed ? 'text-[#9B3B2E] font-semibold' : '',
-                  ].join(' ')}
-                >
-                  <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
-                  {isDeadlinePassed
-                    ? `Đã hết hạn: ${formatDeadlineLabel(openRound.deadlineAtMs)}`
-                    : `Thời hạn: ${formatDeadlineLabel(openRound.deadlineAtMs)}`}
-                </span>
-              </div>
-
-              <p className="text-[15px] text-[#262626] leading-relaxed">
-                {getVotingMethodInstructionLine(
-                  openRound.votingMethod,
-                  openRound.maxSelections
-                )}
-              </p>
-
-              <p className="text-xs text-[#73736D] leading-relaxed">
-                Bạn có thể góp ý riêng cho bất kỳ phương án nào (kể cả mẫu không
-                chọn), viết góp ý chung, hoặc chỉ gửi góp ý khi chưa muốn chọn
-                logo.
-              </p>
-
-              {openRound.instructions && (
-                <p className="text-sm text-[#73736D] leading-relaxed pt-3 border-t border-[#E5E2DA] whitespace-pre-line">
-                  {openRound.instructions}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-1">
-              <div className="text-base font-semibold text-[#262626]">
-                Dự án hiện chưa có vòng bình chọn đang mở
-              </div>
-              <p className="text-sm text-[#73736D] leading-relaxed">
-                Trang này sẽ tự động hiển thị đúng vòng bình chọn và bộ phương
-                án logo ngay khi quản trị viên mở vòng.
-              </p>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Deadline Passed Notice */}
-      {openRound && isDeadlinePassed && (
-        <Card
-          padding="sm"
-          role="alert"
-          className="bg-[#FAF9F6] border-[#9B3B2E]/35 text-sm text-[#262626]"
-        >
-          <div className="flex items-start gap-2.5">
-            <Lock
-              className="w-4 h-4 text-[#9B3B2E] shrink-0 mt-0.5"
+            <AlertTriangle
+              className="w-4 h-4 text-[#8A6220] shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <p className="leading-relaxed">
-              Vòng bình chọn này đã qua thời hạn nhận phiếu (
-              {formatDeadlineLabel(openRound.deadlineAtMs)}). Hệ thống không còn
-              tiếp nhận phiếu mới hoặc cập nhật phiếu cũ.
+              <strong>{selectedMember.displayName}</strong> đã có phiếu từ thiết
+              bị khác. Nội dung cũ được giữ riêng tư; gửi mới sẽ thay thế phiếu
+              cũ.
             </p>
           </div>
-        </Card>
+        )}
+
+      {/* Deadline Passed Warning */}
+      {openRound && isDeadlinePassed && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#9B3B2E]/35 bg-[#FDF5F4] px-4 py-3 flex items-center gap-2.5 text-sm text-[#7F291E]"
+        >
+          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            Đã hết hạn bình chọn ({formatDeadlineLabel(openRound.deadlineAtMs)}
+            ).
+          </span>
+        </div>
       )}
 
-      {/* Limit / Validation Inline Warning */}
+      {/* Selection Limit / Inline Warning */}
       {draftWarning && (
-        <Card
-          padding="sm"
+        <div
           role="alert"
-          className="bg-[#FAF3E6] border-[#C9A86A]/70 text-sm text-[#5C3D0E]"
+          className="rounded-xl border border-[#C9A86A]/70 bg-[#FAF3E6] px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#5C3D0E]"
         >
-          <div className="flex items-start justify-between gap-3">
-            <p className="leading-relaxed">{draftWarning}</p>
-            <button
-              type="button"
-              onClick={() => setDraftWarning(null)}
-              className="text-xs font-semibold text-[#7A5214] hover:underline shrink-0 min-h-[32px] px-1 cursor-pointer"
-            >
-              Đã hiểu
-            </button>
-          </div>
-        </Card>
+          <span>{draftWarning}</span>
+          <button
+            type="button"
+            onClick={() => setDraftWarning(null)}
+            className="text-xs font-semibold text-[#7A5214] hover:underline shrink-0 cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
       )}
 
       {optionsError && (
-        <Card padding="sm" className="text-sm text-[#262626] bg-[#FAF9F6]">
+        <div
+          role="alert"
+          className="rounded-xl border border-[#9B3B2E]/35 bg-[#FDF5F4] px-4 py-3 text-sm text-[#7F291E]"
+        >
           {optionsError}
-        </Card>
+        </div>
       )}
 
-      {/* Unified Fair Gallery Grid (Fixed Admin Order, Equal Artwork Zones) */}
+      {/* Gallery Grid */}
       {roundLoading || optionsLoading ? (
         <GallerySkeleton count={3} />
       ) : !openRound ? (
         <EmptyState
           icon={<Images className="w-5 h-5" />}
-          title="Chưa có vòng bình chọn đang mở"
-          description="Khi quản trị viên thêm phương án logo và mở vòng bình chọn cho dự án này, danh sách phương án sẽ tự động xuất hiện tại đây."
+          title="Chưa mở bình chọn"
+          description="Dự án này hiện chưa có vòng bình chọn đang mở."
+          actionLabel="Xem kết quả"
+          onAction={() =>
+            onNavigate({
+              area: 'member',
+              page: 'results',
+              projectSlug: project.slug,
+            })
+          }
         />
       ) : options.length === 0 ? (
         <EmptyState
           icon={<Images className="w-5 h-5" />}
-          title="Chưa có phương án logo trong vòng này"
-          description="Vòng bình chọn đang mở chưa có phương án logo nào khả dụng."
+          title="Chưa có phương án"
+          description="Vòng này chưa có phương án logo nào."
         />
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {options.map((option) => (
               <LogoOptionCard
@@ -991,140 +786,91 @@ export function LogoGalleryPage({
             ))}
           </div>
 
-          {/* Dedicated Mutually-Exclusive Option: "Chưa có phương án phù hợp" */}
-          <div className="space-y-6 pt-2">
-            <Card
-              padding="md"
-              className={[
-                'transition-colors',
-                draft.noneSelected
-                  ? 'border-[#536B5D] ring-2 ring-[#536B5D]/20 bg-[#FAF9F6]'
-                  : 'bg-[#FFFFFF]',
-              ].join(' ')}
+          {/* Mutually-Exclusive "Chưa có phương án phù hợp" Toggle */}
+          <button
+            type="button"
+            disabled={isDeadlinePassed || isSubmitting}
+            onClick={handleToggleNoneSuitable}
+            aria-pressed={draft.noneSelected}
+            className={[
+              'w-full min-h-[52px] px-5 rounded-xl text-[15px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors border disabled:opacity-50 disabled:cursor-not-allowed',
+              draft.noneSelected
+                ? 'bg-[#536B5D] text-[#FFFFFF] border-[#536B5D] hover:bg-[#44594D]'
+                : 'bg-[#FFFFFF] text-[#262626] border-[#E5E2DA] hover:border-[#536B5D]',
+            ].join(' ')}
+          >
+            {draft.noneSelected ? (
+              <Check className="w-5 h-5" aria-hidden="true" />
+            ) : (
+              <Slash className="w-4 h-4 text-[#73736D]" aria-hidden="true" />
+            )}
+            <span>Chưa có phương án phù hợp</span>
+          </button>
+
+          {/* General Round Comment */}
+          <Card padding="md" className="bg-[#FFFFFF] space-y-2.5">
+            <label
+              htmlFor="round-general-comment"
+              className="block text-sm font-semibold text-[#262626]"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-base font-semibold text-[#262626]">
-                    Chưa có phương án phù hợp
-                  </div>
-                  <p className="text-sm text-[#73736D] leading-relaxed">
-                    Nếu bạn cảm thấy các mẫu trên đều chưa đạt yêu cầu, hãy chọn
-                    mục này. Mọi lựa chọn logo ở trên sẽ tự động được bỏ chọn
-                    (góp ý của bạn vẫn được giữ nguyên).
-                  </p>
-                </div>
+              Góp ý chung
+            </label>
 
-                <button
-                  type="button"
-                  disabled={isDeadlinePassed || isSubmitting}
-                  onClick={handleToggleNoneSuitable}
-                  aria-pressed={draft.noneSelected}
-                  className={[
-                    'min-h-[48px] px-5 rounded-lg text-[15px] font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors border disabled:opacity-50 disabled:cursor-not-allowed',
-                    draft.noneSelected
-                      ? 'bg-[#536B5D] text-[#FFFFFF] border-[#536B5D] hover:bg-[#44594D]'
-                      : 'bg-[#FAF9F6] text-[#262626] border-[#D5D1C7] hover:border-[#536B5D]',
-                  ].join(' ')}
-                >
-                  {draft.noneSelected ? (
-                    <Check className="w-5 h-5" aria-hidden="true" />
-                  ) : (
-                    <Slash className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    {draft.noneSelected
-                      ? 'Đã chọn: Chưa có phương án phù hợp'
-                      : 'Chưa có phương án phù hợp'}
-                  </span>
-                </button>
-              </div>
-            </Card>
+            <textarea
+              id="round-general-comment"
+              rows={3}
+              disabled={isDeadlinePassed || isSubmitting}
+              maxLength={GENERAL_COMMENT_MAX}
+              value={draft.generalComment}
+              onChange={(event) =>
+                handleChangeGeneralComment(event.target.value)
+              }
+              placeholder="Nhập góp ý chung (không bắt buộc)..."
+              className="w-full rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-4 py-3 text-[15px] text-[#262626] placeholder:text-[#9A9890] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15 disabled:opacity-60 resize-y"
+            />
 
-            {/* General Round Comment Card (Optional — allows comment-only submission) */}
-            <Card padding="md" className="bg-[#FFFFFF] space-y-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="round-general-comment"
-                  className="text-base font-semibold text-[#262626] inline-flex items-center gap-2"
-                >
-                  <MessageSquare
-                    className="w-4 h-4 text-[#536B5D]"
-                    aria-hidden="true"
-                  />
-                  <span>Góp ý chung cho vòng bình chọn (không bắt buộc)</span>
-                </label>
-                <p className="text-sm text-[#73736D] leading-relaxed">
-                  Ghi chú định hướng chung, đề xuất chỉnh sửa hoặc cảm nhận tổng
-                  thể. Bạn cũng có thể chỉ nhập góp ý (riêng từng logo hoặc góp
-                  ý chung) và gửi mà không cần chọn phương án nào.
-                </p>
-              </div>
-
-              <textarea
-                id="round-general-comment"
-                rows={4}
-                disabled={isDeadlinePassed || isSubmitting}
-                maxLength={GENERAL_COMMENT_MAX}
-                value={draft.generalComment}
-                onChange={(event) =>
-                  handleChangeGeneralComment(event.target.value)
-                }
-                placeholder="Ví dụ: Tổng thể nhóm mẫu này khá hiện đại, nên ưu tiên bố cục rõ nét khi thu nhỏ làm biểu tượng..."
-                className="w-full rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-4 py-3 text-[15px] text-[#262626] placeholder:text-[#9A9890] leading-relaxed focus:bg-[#FFFFFF] focus:border-[#536B5D] focus:outline-none focus:ring-2 focus:ring-[#536B5D]/15 disabled:opacity-60 resize-y"
-              />
-
+            {draft.generalComment.length > 0 && (
               <div className="flex items-center justify-between text-xs text-[#73736D] tabular-nums">
                 <span>
-                  {draft.generalComment.length} / {GENERAL_COMMENT_MAX} ký tự
+                  {draft.generalComment.length}/{GENERAL_COMMENT_MAX}
                 </span>
-                {draft.generalComment.length > 0 &&
-                  !isDeadlinePassed &&
-                  !isSubmitting && (
-                    <button
-                      type="button"
-                      onClick={() => handleChangeGeneralComment('')}
-                      className="text-xs font-medium text-[#73736D] hover:text-[#262626] hover:underline cursor-pointer min-h-[28px] px-1"
-                    >
-                      Xóa góp ý chung
-                    </button>
-                  )}
+                {!isDeadlinePassed && !isSubmitting && (
+                  <button
+                    type="button"
+                    onClick={() => handleChangeGeneralComment('')}
+                    className="font-medium text-[#73736D] hover:text-[#262626] hover:underline cursor-pointer"
+                  >
+                    Xóa
+                  </button>
+                )}
               </div>
-            </Card>
-          </div>
+            )}
+          </Card>
         </div>
       )}
 
-      {/* Fixed Bottom Action Bar (Always accessible in mobile thumb zone) */}
+      {/* Single Fixed Bottom Action Bar (Zero overlap on mobile) */}
       {showStickyActionBar && openRound && (
         <div
           role="region"
-          aria-label="Thanh tóm tắt và gửi phiếu bình chọn"
+          aria-label="Gửi phiếu bình chọn"
           className="fixed bottom-0 left-0 right-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-t border-[#E5E2DA]"
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="min-w-0 space-y-0.5">
-              <div className="text-sm sm:text-[15px] font-semibold text-[#262626] tabular-nums truncate">
-                {stickyCountHeadline}
-              </div>
-              <div className="text-xs text-[#73736D] truncate">
-                {selectionLabels.length > 0
-                  ? `${selectionLabels.join(' · ')}${hasExistingBallot ? ' · Sẽ thay thế phiếu cũ khi gửi' : ''}`
-                  : derivedState === 'comment_only'
-                    ? `Trạng thái khi gửi: Chỉ góp ý${hasExistingBallot ? ' · Sẽ thay thế phiếu cũ' : ''}`
-                    : 'Chọn phương án hoặc nhập góp ý · Tự động giữ bản nháp trên thiết bị'}
-              </div>
-            </div>
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-[#262626] tabular-nums truncate">
+              {stickySummaryText}
+            </span>
 
             <div className="flex items-center gap-2 shrink-0">
               {hasAnyContent && !isDeadlinePassed && (
                 <Button
                   variant="ghost"
-                  size="md"
+                  size="sm"
                   disabled={isSubmitting}
                   leftIcon={<RotateCcw className="w-4 h-4" />}
                   onClick={handleResetDraft}
                 >
-                  Xóa nháp
+                  Xóa
                 </Button>
               )}
               <Button
@@ -1177,7 +923,7 @@ export function LogoGalleryPage({
         />
       )}
 
-      {/* Ballot Confirmation & Overwrite Warning Modal */}
+      {/* Concise Confirmation & Overwrite Warning Modal */}
       <Modal
         isOpen={isSubmitModalOpen}
         onClose={() => {
@@ -1188,14 +934,14 @@ export function LogoGalleryPage({
         }}
         title={
           hasExistingBallot
-            ? 'Xác nhận gửi phiếu thay thế'
+            ? 'Cập nhật phiếu'
             : derivedState === 'comment_only'
               ? 'Xác nhận gửi góp ý'
-              : 'Xác nhận gửi phiếu bình chọn'
+              : 'Xác nhận gửi phiếu'
         }
         subtitle={
-          openRound
-            ? `${project.name} · ${openRound.name}${selectedMember ? ` · ${selectedMember.displayName}` : ''}`
+          selectedMember
+            ? `${selectedMember.displayName} · ${openRound?.name ?? project.name}`
             : project.name
         }
         size="md"
@@ -1210,7 +956,7 @@ export function LogoGalleryPage({
                 setSubmitError(null);
               }}
             >
-              Quay lại chỉnh sửa
+              Quay lại
             </Button>
             <Button
               variant="primary"
@@ -1220,119 +966,72 @@ export function LogoGalleryPage({
               onClick={() => void handleConfirmSubmitBallot()}
             >
               {hasExistingBallot
-                ? 'Xác nhận ghi đè phiếu'
+                ? 'Gửi thay thế'
                 : derivedState === 'comment_only'
-                  ? 'Xác nhận gửi góp ý'
-                  : 'Xác nhận gửi phiếu'}
+                  ? 'Gửi góp ý'
+                  : 'Gửi phiếu'}
             </Button>
           </>
         }
       >
         {openRound && selectedMember && (
           <div className="space-y-4">
-            {/* Prominent Overwrite Warning when a ballot already exists (same OR different session) */}
-            {hasExistingBallot && participationStatus && (
+            {/* Concise Overwrite Warning */}
+            {hasExistingBallot && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#C9A86A] bg-[#FAF3E6] p-4 space-y-1.5"
+                className="rounded-lg border border-[#C9A86A] bg-[#FAF3E6] px-3.5 py-2.5 flex items-start gap-2 text-xs sm:text-sm text-[#5C3D0E]"
               >
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#5C3D0E]">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>Cảnh báo ghi đè phiếu đã tồn tại</span>
-                </div>
-                <p className="text-xs text-[#5C3D0E] leading-relaxed">
-                  Tên <strong>{selectedMember.displayName}</strong> đã có phiếu
-                  trong vòng này (Trạng thái hiện tại:{' '}
-                  <strong>
-                    {PARTICIPATION_STATUS_LABELS[participationStatus.status]}
-                  </strong>
-                  ). Khi xác nhận, toàn bộ lựa chọn và góp ý bên dưới sẽ{' '}
-                  <strong>thay thế hoàn toàn phiếu cũ</strong> — hệ thống luôn
-                  chỉ giữ duy nhất 1 phiếu cho mỗi thành viên trong mỗi vòng.
-                </p>
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Gửi mới sẽ thay thế toàn bộ phiếu cũ của{' '}
+                  <strong>{selectedMember.displayName}</strong>.
+                </span>
               </div>
             )}
 
-            {/* Resulting Participation Status */}
-            <div className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-              <span className="text-[#73736D]">Trạng thái sau khi gửi</span>
-              <span className="font-semibold text-[#536B5D]">
-                {PARTICIPATION_STATUS_LABELS[derivedState]}
-              </span>
-            </div>
-
-            {/* Selections Preview */}
+            {/* Selections Summary */}
             {derivedState === 'none_suitable' ? (
-              <div className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] p-4 space-y-1">
-                <div className="text-sm font-semibold text-[#262626]">
-                  Chưa có phương án phù hợp
-                </div>
-                <p className="text-xs text-[#73736D] leading-relaxed">
-                  Bạn xác nhận chưa có mẫu logo nào trong vòng này đạt yêu cầu.
-                </p>
+              <div className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-4 py-3 text-sm font-medium text-[#262626]">
+                Chưa có phương án phù hợp
               </div>
             ) : derivedState === 'comment_only' ? (
-              <div className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] p-4 space-y-1">
-                <div className="text-sm font-semibold text-[#262626]">
-                  Chỉ gửi góp ý (chưa chọn logo)
-                </div>
-                <p className="text-xs text-[#73736D] leading-relaxed">
-                  Phiếu sẽ được ghi nhận ở trạng thái <strong>Chỉ góp ý</strong>.
-                  Bạn vẫn có thể quay lại chọn logo và cập nhật phiếu trước khi
-                  vòng đóng.
-                </p>
+              <div className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-4 py-3 text-sm font-medium text-[#262626]">
+                Chỉ góp ý (chưa chọn logo)
               </div>
             ) : openRound.votingMethod === 'top_3_ranking' ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {draft.top3Rankings.map((optId, idx) => {
                   const opt = optId ? optionById.get(optId) : null;
+                  if (!opt) return null;
                   return (
                     <div
                       key={idx}
-                      className="rounded-xl border border-[#E5E2DA] bg-[#FFFFFF] p-3 flex items-center gap-3"
+                      className="rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] p-2.5 flex items-center gap-3"
                     >
-                      <div className="w-20 shrink-0">
-                        <div className="text-sm font-semibold text-[#536B5D]">
-                          Hạng {idx + 1}
-                        </div>
-                        <div className="text-xs text-[#73736D] tabular-nums">
-                          {TOP3_POINTS[idx]} điểm
-                        </div>
+                      <span className="text-xs font-semibold text-[#536B5D] w-16 shrink-0 tabular-nums">
+                        Hạng {idx + 1} ({TOP3_POINTS[idx]}đ)
+                      </span>
+                      <div className="w-11 h-9 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 flex items-center justify-center shrink-0">
+                        <img
+                          src={getCloudinaryThumbnailUrl(
+                            opt.coverImageUrl,
+                            160
+                          )}
+                          alt={`Phương án ${opt.code}`}
+                          className="max-w-full max-h-full object-contain"
+                        />
                       </div>
-                      {opt ? (
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="w-12 h-10 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 flex items-center justify-center shrink-0">
-                            <img
-                              src={getCloudinaryThumbnailUrl(
-                                opt.coverImageUrl,
-                                160
-                              )}
-                              alt={`Phương án ${opt.code}`}
-                              className="max-w-full max-h-full object-contain"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-[#262626]">
-                              Phương án {opt.code}
-                            </div>
-                            {opt.conceptName && (
-                              <div className="text-xs text-[#73736D] truncate">
-                                {opt.conceptName}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-[#9A9890]">
-                          Chưa xếp hạng (không bắt buộc)
-                        </span>
-                      )}
+                      <span className="text-sm font-medium text-[#262626] truncate">
+                        Phương án {opt.code}
+                        {opt.conceptName ? ` — ${opt.conceptName}` : ''}
+                      </span>
                     </div>
                   );
                 })}
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {draft.selectedOptionIds.map((optId) => {
                   const opt = optionById.get(optId);
                   if (!opt) return null;
@@ -1342,10 +1041,10 @@ export function LogoGalleryPage({
                   return (
                     <div
                       key={optId}
-                      className="rounded-xl border border-[#E5E2DA] bg-[#FFFFFF] p-3 flex items-center justify-between gap-3"
+                      className="rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] p-2.5 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-10 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 flex items-center justify-center shrink-0">
+                        <div className="w-11 h-9 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 flex items-center justify-center shrink-0">
                           <img
                             src={getCloudinaryThumbnailUrl(
                               opt.coverImageUrl,
@@ -1355,16 +1054,10 @@ export function LogoGalleryPage({
                             className="max-w-full max-h-full object-contain"
                           />
                         </div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#262626]">
-                            Phương án {opt.code}
-                          </div>
-                          {opt.conceptName && (
-                            <div className="text-xs text-[#73736D] truncate">
-                              {opt.conceptName}
-                            </div>
-                          )}
-                        </div>
+                        <span className="text-sm font-medium text-[#262626] truncate">
+                          Phương án {opt.code}
+                          {opt.conceptName ? ` — ${opt.conceptName}` : ''}
+                        </span>
                       </div>
 
                       {isFav && (
@@ -1379,33 +1072,22 @@ export function LogoGalleryPage({
               </div>
             )}
 
-            {/* Per-Logo Comments Summary */}
+            {/* Per-Logo Comments */}
             {Object.keys(trimmedLogoComments).length > 0 && (
               <div className="space-y-2 pt-2 border-t border-[#E5E2DA]">
-                <div className="text-xs font-semibold text-[#262626]">
-                  Góp ý riêng từng phương án (
-                  {Object.keys(trimmedLogoComments).length})
+                <div className="text-xs font-medium text-[#73736D]">
+                  Góp ý theo logo
                 </div>
-                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-44 overflow-y-auto">
                   {Object.entries(trimmedLogoComments).map(([optId, text]) => {
                     const opt = optionById.get(optId);
-                    const wasPicked =
-                      openRound.votingMethod === 'top_3_ranking'
-                        ? draft.top3Rankings.includes(optId)
-                        : draft.selectedOptionIds.includes(optId);
                     return (
                       <div
                         key={optId}
-                        className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3.5 py-2.5 space-y-1"
+                        className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3 py-2 space-y-0.5"
                       >
                         <div className="text-xs font-semibold text-[#536B5D]">
                           Phương án {opt?.code ?? optId}
-                          {!wasPicked && (
-                            <span className="font-normal text-[#73736D]">
-                              {' '}
-                              · không nằm trong lựa chọn
-                            </span>
-                          )}
                         </div>
                         <p className="text-xs text-[#262626] whitespace-pre-line leading-relaxed">
                           {text}
@@ -1417,23 +1099,23 @@ export function LogoGalleryPage({
               </div>
             )}
 
-            {/* General Comment Summary */}
+            {/* General Comment */}
             {trimmedGeneralComment && (
-              <div className="space-y-1.5 pt-2 border-t border-[#E5E2DA]">
-                <div className="text-xs font-semibold text-[#262626]">
-                  Góp ý chung cho vòng này
+              <div className="space-y-1 pt-2 border-t border-[#E5E2DA]">
+                <div className="text-xs font-medium text-[#73736D]">
+                  Góp ý chung
                 </div>
-                <p className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3.5 py-2.5 text-xs text-[#262626] whitespace-pre-line leading-relaxed">
+                <p className="rounded-lg bg-[#FAF9F6] border border-[#E5E2DA] px-3 py-2 text-xs text-[#262626] whitespace-pre-line leading-relaxed">
                   {trimmedGeneralComment}
                 </p>
               </div>
             )}
 
-            {/* Real Firestore Error Alert (Draft stays intact!) */}
+            {/* Real Firestore Error Alert */}
             {submitError && (
               <div
                 role="alert"
-                className="rounded-lg border border-[#9B3B2E]/40 bg-[#FDF5F4] px-3.5 py-3 text-xs text-[#7F291E] leading-relaxed"
+                className="rounded-lg border border-[#9B3B2E]/40 bg-[#FDF5F4] px-3.5 py-2.5 text-xs text-[#7F291E] leading-relaxed"
               >
                 {submitError}
               </div>

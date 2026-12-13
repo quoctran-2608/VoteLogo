@@ -198,13 +198,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#262626] flex flex-col">
-      <MemberHeader
-        currentRoute={route}
-        activeProjectSlug={activeProjectSlug}
-        onNavigate={navigate}
-      />
+      <MemberHeader currentRoute={route} onNavigate={navigate} />
 
-      <main className="flex-1 pb-20 md:pb-12">
+      <main className="flex-1 pb-10">
         {route.page === 'select-name' && (
           <NameSelectionPage onNavigate={navigate} />
         )}
@@ -222,17 +218,6 @@ export default function App() {
           />
         )}
       </main>
-
-      <footer className="hidden md:block border-t border-[#E5E2DA] bg-[#FAF9F6]">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between text-xs text-[#73736D]">
-          <span>Bình chọn thiết kế — Design Review &amp; Voting</span>
-          <span>
-            {selectedMember
-              ? `Đang tham gia: ${selectedMember.displayName}`
-              : 'Chọn tên thành viên để bắt đầu bình chọn'}
-          </span>
-        </div>
-      </footer>
     </div>
   );
 }
