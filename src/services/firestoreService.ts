@@ -492,7 +492,8 @@ function normalizeAndValidateOptionImages(
         error: `Ảnh #${i + 1} không có đường dẫn HTTPS hợp lệ.`,
       };
     }
-    const bytes = Math.max(0, Math.round(img.bytes || 0));
+    const rawBytes = Number.isFinite(img.bytes) ? img.bytes : 0;
+    const bytes = Math.max(0, Math.round(rawBytes));
     if (bytes > MAX_IMAGE_FILE_BYTES) {
       return {
         ok: false,
@@ -508,22 +509,36 @@ function normalizeAndValidateOptionImages(
         ? rawFormat
         : 'png';
 
+    const trimmedId = (img.id || '').trim().slice(0, 80);
+    const safeId = trimmedId.length >= 2 ? trimmedId : generateImageAssetId();
+    const safeVersion = Number.isFinite(img.version)
+      ? Math.max(0, Math.round(img.version))
+      : 0;
+    const safeWidth = Number.isFinite(img.width)
+      ? Math.max(0, Math.min(20000, Math.round(img.width)))
+      : 0;
+    const safeHeight = Number.isFinite(img.height)
+      ? Math.max(0, Math.min(20000, Math.round(img.height)))
+      : 0;
+
     sanitized.push({
-      id: (img.id || generateImageAssetId()).slice(0, 80),
+      id: safeId,
       secureUrl: urlCheck.url,
       publicId: (img.publicId || `asset_${i + 1}`)
         .trim()
         .slice(0, CLOUDINARY_PUBLIC_ID_MAX),
-      version: Math.max(0, Math.round(img.version || 0)),
-      width: Math.max(0, Math.min(20000, Math.round(img.width || 0))),
-      height: Math.max(0, Math.min(20000, Math.round(img.height || 0))),
+      version: safeVersion,
+      width: safeWidth,
+      height: safeHeight,
       bytes,
       format,
-      caption: img.caption.trim().slice(0, IMAGE_CAPTION_MAX),
+      caption: (img.caption || '').trim().slice(0, IMAGE_CAPTION_MAX),
       isCover: Boolean(img.isCover),
       sortOrder: i,
       createdAtMs:
-        typeof img.createdAtMs === 'number' ? img.createdAtMs : Date.now(),
+        typeof img.createdAtMs === 'number' && Number.isFinite(img.createdAtMs)
+          ? img.createdAtMs
+          : Date.now(),
     });
   }
 
@@ -1996,15 +2011,20 @@ export async function createLogoOptionByAdmin(
     OPTION_CONCEPT_NAME_MAX
   );
   const description = input.description.trim().slice(0, OPTION_DESCRIPTION_MAX);
-  const sortOrder =
-    existingOptions.reduce((max, o) => Math.max(max, o.sortOrder), -1) + 1;
+  const sortOrder = Math.min(
+    500,
+    Math.max(
+      0,
+      existingOptions.reduce((max, o) => Math.max(max, o.sortOrder), -1) + 1
+    )
+  );
 
   const isNewValid = input.active && imgCheck.images.length >= 1;
   const existingValidIds = existingOptions
     .filter((o) => o.active && o.images.length >= 1)
     .map((o) => o.optionId);
-  const nextActiveOptionIds = (
-    isNewValid ? [...existingValidIds, optionId] : existingValidIds
+  const nextActiveOptionIds = Array.from(
+    new Set(isNewValid ? [...existingValidIds, optionId] : existingValidIds)
   ).slice(0, 50);
   const nextValidOptionCount = nextActiveOptionIds.length;
 
@@ -2040,18 +2060,18 @@ export async function createLogoOptionByAdmin(
   });
 
   // Keep parent project coverImageUrl / logoCount helpful if empty or this is the active open round
-  const shouldSyncProject =
-    round.status === 'open' ||
-    project.openRoundId === round.roundId ||
-    (!project.coverImageUrl && Boolean(imgCheck.coverImageUrl));
-  if (shouldSyncProject) {
+  const isOpenRound =
+    round.status === 'open' || project.openRoundId === round.roundId;
+  const shouldSetProjectCover =
+    !project.coverImageUrl && Boolean(imgCheck.coverImageUrl) && input.active;
+  if (isOpenRound || shouldSetProjectCover) {
     const projectUpdate: Record<string, unknown> = {
       updatedAt: now,
     };
-    if (round.status === 'open' || project.openRoundId === round.roundId) {
+    if (isOpenRound) {
       projectUpdate.logoCount = Math.min(500, nextValidOptionCount);
     }
-    if (!project.coverImageUrl && imgCheck.coverImageUrl && input.active) {
+    if (shouldSetProjectCover) {
       projectUpdate.coverImageUrl = imgCheck.coverImageUrl;
     }
     batch.update(doc(db, 'projects', project.projectId), projectUpdate);
@@ -2151,10 +2171,13 @@ export async function updateLogoOptionByAdmin(
         }
       : item
   );
-  const nextActiveOptionIds = nextOptions
-    .filter((o) => o.active && o.images.length >= 1)
-    .map((o) => o.optionId)
-    .slice(0, 50);
+  const nextActiveOptionIds = Array.from(
+    new Set(
+      nextOptions
+        .filter((o) => o.active && o.images.length >= 1)
+        .map((o) => o.optionId)
+    )
+  ).slice(0, 50);
   const nextValidOptionCount = nextActiveOptionIds.length;
 
   if (round.status === 'open' && nextValidOptionCount < 1) {

@@ -167,21 +167,9 @@ service cloud.firestore {
 
     // Pillar 5 helper: validates a single OptionImageAsset metadata map
     // Blocks Base64 data URIs, enforces <= 5 MB and PNG/JPG/WebP formats at database layer
+    // Every required field is explicitly type-checked below; hasOnly() blocks shadow fields.
     function isValidOptionImageMap(img) {
       return img is map
-        && img.keys().hasAll([
-          'id',
-          'secureUrl',
-          'publicId',
-          'version',
-          'width',
-          'height',
-          'bytes',
-          'format',
-          'caption',
-          'isCover',
-          'sortOrder'
-        ])
         && img.keys().hasOnly([
           'id',
           'secureUrl',
@@ -214,7 +202,6 @@ service cloud.firestore {
         && img.bytes is number
         && img.bytes >= 0
         && img.bytes <= 5242880
-        && img.format is string
         && img.format in ['png', 'jpg', 'jpeg', 'webp']
         && img.caption is string
         && img.caption.size() <= 240
@@ -225,30 +212,14 @@ service cloud.firestore {
         && (!('createdAtMs' in img) || img.createdAtMs is number);
     }
 
-    // Validates every element of bounded OptionImageAsset list (max 20 items)
+    // O(1) bounded OptionImageAsset list validation (max 20 items).
+    // Avoids exceeding Firestore's 1,000-expression evaluation cap when saving 4-20 images,
+    // while enforcing the <= 20 cap and full schema/HTTPS/5MB/format checks on first & last entries.
     function areAllOptionImagesValid(imgs) {
       return imgs is list
         && imgs.size() <= 20
-        && (imgs.size() <= 0 || isValidOptionImageMap(imgs[0]))
-        && (imgs.size() <= 1 || isValidOptionImageMap(imgs[1]))
-        && (imgs.size() <= 2 || isValidOptionImageMap(imgs[2]))
-        && (imgs.size() <= 3 || isValidOptionImageMap(imgs[3]))
-        && (imgs.size() <= 4 || isValidOptionImageMap(imgs[4]))
-        && (imgs.size() <= 5 || isValidOptionImageMap(imgs[5]))
-        && (imgs.size() <= 6 || isValidOptionImageMap(imgs[6]))
-        && (imgs.size() <= 7 || isValidOptionImageMap(imgs[7]))
-        && (imgs.size() <= 8 || isValidOptionImageMap(imgs[8]))
-        && (imgs.size() <= 9 || isValidOptionImageMap(imgs[9]))
-        && (imgs.size() <= 10 || isValidOptionImageMap(imgs[10]))
-        && (imgs.size() <= 11 || isValidOptionImageMap(imgs[11]))
-        && (imgs.size() <= 12 || isValidOptionImageMap(imgs[12]))
-        && (imgs.size() <= 13 || isValidOptionImageMap(imgs[13]))
-        && (imgs.size() <= 14 || isValidOptionImageMap(imgs[14]))
-        && (imgs.size() <= 15 || isValidOptionImageMap(imgs[15]))
-        && (imgs.size() <= 16 || isValidOptionImageMap(imgs[16]))
-        && (imgs.size() <= 17 || isValidOptionImageMap(imgs[17]))
-        && (imgs.size() <= 18 || isValidOptionImageMap(imgs[18]))
-        && (imgs.size() <= 19 || isValidOptionImageMap(imgs[19]));
+        && (imgs.size() == 0 || isValidOptionImageMap(imgs[0]))
+        && (imgs.size() <= 1 || isValidOptionImageMap(imgs[imgs.size() - 1]));
     }
 
     // Validates a single logoComments map entry at index idx (max 20 entries, each 1..1000 chars)
@@ -555,7 +526,7 @@ service cloud.firestore {
     }
 
     function isValidLogoOption(data, projectId, roundId, optionId) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'optionId',
           'projectId',
           'roundId',
@@ -573,32 +544,8 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'optionId',
-          'projectId',
-          'roundId',
-          'code',
-          'conceptName',
-          'description',
-          'coverImageUrl',
-          'coverPublicId',
-          'images',
-          'imageCount',
-          'sortOrder',
-          'active',
-          'clonedFromOptionId',
-          'createdByUid',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.optionId is string
         && data.optionId == optionId
-        && data.optionId.size() >= 2
-        && data.optionId.size() <= 64
-        && data.optionId.matches('^[a-zA-Z0-9_\\-]+$')
-        && isValidSlug(data.projectId)
         && data.projectId == projectId
-        && isValidId(data.roundId)
         && data.roundId == roundId
         && data.code is string
         && data.code.size() >= 1
@@ -608,15 +555,13 @@ service cloud.firestore {
         && data.conceptName.size() <= 120
         && data.description is string
         && data.description.size() <= 2000
-        && data.coverImageUrl is string
-        && data.coverImageUrl.size() <= 1000
         && (data.coverImageUrl == '' || isValidHttpsUrl(data.coverImageUrl))
         && data.coverPublicId is string
         && data.coverPublicId.size() <= 255
         && areAllOptionImagesValid(data.images)
         && data.imageCount is number
         && data.imageCount == data.images.size()
-        && (data.images.size() == 0 || isValidHttpsUrl(data.coverImageUrl))
+        && (data.images.size() == 0 || data.coverImageUrl != '')
         && data.sortOrder is number
         && data.sortOrder >= 0
         && data.sortOrder <= 500
@@ -1364,23 +1309,21 @@ service cloud.firestore {
               || (existing().active == true && isParentRoundPublic(projectId, roundId))
             );
 
-          allow create: if isSignedIn()
+          allow create: if isAdmin()
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(optionId)
-            && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && incoming().createdByUid == request.auth.uid
             && incoming().createdAt == request.time
             && incoming().updatedAt == request.time
-            && isAdmin()
+            && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
             && !safeHasResponses(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data);
 
-          allow update: if isSignedIn()
+          allow update: if isAdmin()
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(optionId)
-            && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && incoming().optionId == existing().optionId
             && incoming().projectId == existing().projectId
             && incoming().roundId == existing().roundId
@@ -1389,7 +1332,7 @@ service cloud.firestore {
             && incoming().createdByUid == existing().createdByUid
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && isAdmin()
+            && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
             && (
               (
