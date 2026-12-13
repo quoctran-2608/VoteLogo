@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, FolderKanban } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
-import { getOptimizedCloudinaryUrl } from '../../services/cloudinaryService';
+import {
+  getCloudinaryResponsiveSrcSet,
+  getCloudinaryThumbnailUrl,
+} from '../../services/cloudinaryService';
 import {
   subscribeMemberParticipationStatus,
   subscribeProjectActiveRound,
@@ -120,11 +123,18 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {projects.map((project) => {
+          {projects.map((project, projectIndex) => {
             const hasRealCover = Boolean(project.coverImageUrl?.trim());
             const coverSrc = hasRealCover
-              ? getOptimizedCloudinaryUrl(project.coverImageUrl, 900)
+              ? getCloudinaryThumbnailUrl(project.coverImageUrl, 760, 'eco')
               : '';
+            const coverSrcSet = hasRealCover
+              ? getCloudinaryResponsiveSrcSet(
+                  project.coverImageUrl,
+                  [480, 760, 1020],
+                  'eco'
+                )
+              : undefined;
             const hasOpenRound = Boolean(project.openRoundId);
             const galleryRound = !hasOpenRound
               ? galleryRoundByProjectId[project.projectId] ?? null
@@ -176,6 +186,9 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
                   >
                     <SpecimenImage
                       src={coverSrc}
+                      srcSet={coverSrcSet}
+                      sizes="(max-width: 767px) 94vw, 480px"
+                      priority={projectIndex < 2}
                       alt={project.name}
                       code=""
                       aspectClassName="aspect-[16/10]"

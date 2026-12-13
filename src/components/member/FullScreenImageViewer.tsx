@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getCloudinaryResponsiveSrcSet,
   getCloudinaryThumbnailUrl,
   getOptimizedCloudinaryUrl,
 } from '../../services/cloudinaryService';
@@ -76,6 +77,17 @@ export function FullScreenImageViewer({
       document.body.style.overflow = prevOverflow;
     };
   }, [option, onClose]);
+
+  // Preload next variant image in the background for instant navigation
+  useEffect(() => {
+    if (!option || option.images.length <= 1) return;
+    const nextIdx = (activeIndex + 1) % option.images.length;
+    const nextImg = option.images[nextIdx];
+    if (!nextImg?.secureUrl) return;
+    const preloader = new Image();
+    preloader.decoding = 'async';
+    preloader.src = getOptimizedCloudinaryUrl(nextImg.secureUrl, 1400, 'good');
+  }, [option, activeIndex]);
 
   if (!option || option.images.length === 0) return null;
 
@@ -177,11 +189,19 @@ export function FullScreenImageViewer({
         )}
 
         <img
-          src={getOptimizedCloudinaryUrl(activeImage.secureUrl, 1800)}
+          src={getOptimizedCloudinaryUrl(activeImage.secureUrl, 1600, 'good')}
+          srcSet={getCloudinaryResponsiveSrcSet(
+            activeImage.secureUrl,
+            [960, 1400, 1800],
+            'good'
+          )}
+          sizes="100vw"
           alt={
             activeImage.caption ||
             `Phương án ${option.code} — Ảnh ${safeIndex + 1}`
           }
+          fetchPriority="high"
+          decoding="async"
           referrerPolicy="no-referrer"
           className="max-w-full max-h-full w-auto h-auto object-contain select-none"
         />
@@ -226,7 +246,7 @@ export function FullScreenImageViewer({
                     ].join(' ')}
                   >
                     <img
-                      src={getCloudinaryThumbnailUrl(img.secureUrl, 200)}
+                      src={getCloudinaryThumbnailUrl(img.secureUrl, 140, 'eco')}
                       alt={img.caption || `Ảnh ${idx + 1}`}
                       loading="lazy"
                       decoding="async"

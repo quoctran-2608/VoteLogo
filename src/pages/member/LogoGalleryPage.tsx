@@ -838,11 +838,12 @@ export function LogoGalleryPage({
                 : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
             }
           >
-            {options.map((option) => (
+            {options.map((option, optionIndex) => (
               <LogoOptionCard
                 key={option.optionId}
                 option={option}
                 votingMethod={openRound.votingMethod}
+                priority={optionIndex < (isExhibitionMode ? 2 : 3)}
                 isSelected={
                   isVotingOpen &&
                   draft.selectedOptionIds.includes(option.optionId)

@@ -7,7 +7,10 @@ import {
   MessageSquare,
   Star,
 } from 'lucide-react';
-import { getCloudinaryThumbnailUrl } from '../../services/cloudinaryService';
+import {
+  getCloudinaryResponsiveSrcSet,
+  getCloudinaryThumbnailUrl,
+} from '../../services/cloudinaryService';
 import type { LogoOptionRecord, VotingMethod } from '../../types';
 import { LOGO_COMMENT_MAX } from '../../utils/validation';
 import {
@@ -25,6 +28,7 @@ interface LogoOptionCardProps {
   commentValue: string;
   disabled?: boolean;
   exhibitionMode?: boolean;
+  priority?: boolean;
   onToggleSelect: (optionId: string) => void;
   onToggleFavorite: (optionId: string) => void;
   onSetRank: (optionId: string, rankIndex: Top3RankIndex) => void;
@@ -41,6 +45,7 @@ export function LogoOptionCard({
   commentValue,
   disabled = false,
   exhibitionMode = false,
+  priority = false,
   onToggleSelect,
   onToggleFavorite,
   onSetRank,
@@ -107,10 +112,26 @@ export function LogoOptionCard({
               activeImage
                 ? getCloudinaryThumbnailUrl(
                     activeImage.secureUrl,
-                    exhibitionMode ? 1080 : 760
+                    exhibitionMode ? 800 : 640,
+                    'eco'
                   )
                 : ''
             }
+            srcSet={
+              activeImage
+                ? getCloudinaryResponsiveSrcSet(
+                    activeImage.secureUrl,
+                    exhibitionMode ? [480, 760, 1020] : [400, 640, 840],
+                    'eco'
+                  )
+                : undefined
+            }
+            sizes={
+              exhibitionMode
+                ? '(max-width: 767px) 92vw, (max-width: 1200px) 46vw, 540px'
+                : '(max-width: 767px) 92vw, (max-width: 1023px) 46vw, 360px'
+            }
+            priority={priority}
             alt={
               activeImage?.caption ||
               (option.conceptName
@@ -161,7 +182,7 @@ export function LogoOptionCard({
                   ].join(' ')}
                 >
                   <img
-                    src={getCloudinaryThumbnailUrl(img.secureUrl, 180)}
+                    src={getCloudinaryThumbnailUrl(img.secureUrl, 120, 'eco')}
                     alt={img.caption || `Ảnh ${idx + 1}`}
                     loading="lazy"
                     decoding="async"

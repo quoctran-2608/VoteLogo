@@ -137,11 +137,111 @@ async function requestUploadSignature(params: {
   return data as SignedUploadPayload;
 }
 
+const CLIENT_OPTIMIZE_MAX_DIMENSION = 1800;
+const CLIENT_WEBP_QUALITY = 0.86;
+const CLIENT_SKIP_WEBP_BYTES = 350 * 1024;
+
+/**
+ * Loads a File into an HTMLImageElement via Object URL and revokes immediately after.
+ */
+function loadImageFromFile(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Không thể đọc dữ liệu ảnh để tối ưu.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+/**
+ * Automatically converts & compresses large PNG/JPG/WebP uploads into high-clarity WebP
+ * directly in the browser before uploading to Cloudinary:
+ * - Preserves transparency (PNG alpha channel) and exact aspect ratio
+ * - Caps longest edge at 1800px (sharp even in full-screen zoom, never upscales)
+ * - Falls back safely to the original file if WebP encoding isn't supported or isn't smaller
+ */
+async function compressOptionImageBeforeUpload(file: File): Promise<File> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return file;
+  }
+
+  try {
+    const img = await loadImageFromFile(file);
+    const naturalWidth = img.naturalWidth || img.width;
+    const naturalHeight = img.naturalHeight || img.height;
+    if (!naturalWidth || !naturalHeight) {
+      return file;
+    }
+
+    const longestEdge = Math.max(naturalWidth, naturalHeight);
+    const needsResize = longestEdge > CLIENT_OPTIMIZE_MAX_DIMENSION;
+
+    // Already a compact, properly sized WebP — skip re-encoding to avoid extra generation loss
+    if (
+      file.type.toLowerCase() === 'image/webp' &&
+      !needsResize &&
+      file.size <= CLIENT_SKIP_WEBP_BYTES
+    ) {
+      return file;
+    }
+
+    const scale = needsResize ? CLIENT_OPTIMIZE_MAX_DIMENSION / longestEdge : 1;
+    const targetWidth = Math.max(1, Math.round(naturalWidth * scale));
+    const targetHeight = Math.max(1, Math.round(naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), 'image/webp', CLIENT_WEBP_QUALITY);
+    });
+
+    if (!blob || blob.type !== 'image/webp' || blob.size <= 0) {
+      return file;
+    }
+
+    // Keep original if the WebP conversion wasn't meaningfully smaller and no resize was needed
+    if (!needsResize && blob.size >= file.size * 0.95) {
+      return file;
+    }
+
+    // Safety cap: never exceed max allowed file bytes
+    if (blob.size > MAX_IMAGE_FILE_BYTES) {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'logo';
+    return new File([blob], `${baseName}.webp`, {
+      type: 'image/webp',
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  }
+}
+
 /**
  * Uploads an image via Server-Signed Cloudinary Upload:
- * 1. Requests a short-lived SHA-1 signature from POST /api/cloudinary/sign
+ * 1. Optimizes & converts large images to crisp WebP in-browser before transfer.
+ * 2. Requests a short-lived SHA-1 signature from POST /api/cloudinary/sign
  *    after server-side Firebase Admin ID Token + Firestore /admins/{uid} verification.
- * 2. Uploads directly to Cloudinary with overwrite=false and unique public_id
+ * 3. Uploads directly to Cloudinary with overwrite=false and unique public_id
  *    so historical image assets are never overwritten.
  */
 export async function uploadOptionImageSigned(params: {
@@ -162,14 +262,18 @@ export async function uploadOptionImageSigned(params: {
     throw new Error(`Mỗi phương án chỉ được chứa tối đa ${MAX_OPTION_IMAGES} ảnh.`);
   }
 
-  onProgress?.(5);
+  onProgress?.(4);
+
+  const optimizedFile = await compressOptionImageBeforeUpload(file);
+
+  onProgress?.(8);
 
   const signed = await requestUploadSignature({
     projectId,
     roundId,
     optionId,
-    mimeType: file.type.toLowerCase(),
-    fileSize: file.size,
+    mimeType: optimizedFile.type.toLowerCase(),
+    fileSize: optimizedFile.size,
     currentImageCount,
   });
 
@@ -177,7 +281,7 @@ export async function uploadOptionImageSigned(params: {
 
   return new Promise<SignedImageUploadResult>((resolve, reject) => {
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', optimizedFile);
     formData.append('api_key', signed.apiKey);
     formData.append('timestamp', String(signed.timestamp));
     formData.append('signature', signed.signature);
@@ -218,8 +322,8 @@ export async function uploadOptionImageSigned(params: {
             version: typeof parsed.version === 'number' ? parsed.version : 0,
             width: typeof parsed.width === 'number' ? parsed.width : 0,
             height: typeof parsed.height === 'number' ? parsed.height : 0,
-            bytes: typeof parsed.bytes === 'number' ? parsed.bytes : file.size,
-            format: normalizeImageFormat(parsed.format, file.type.toLowerCase()),
+            bytes: typeof parsed.bytes === 'number' ? parsed.bytes : optimizedFile.size,
+            format: normalizeImageFormat(parsed.format, optimizedFile.type.toLowerCase()),
           });
         } else {
           const detail = parsed.error?.message ?? `HTTP ${xhr.status}`;
@@ -242,10 +346,17 @@ export async function uploadOptionImageSigned(params: {
   });
 }
 
+export type CloudinaryQualityPreset = 'eco' | 'good';
+
 /**
  * Generates an aspect-ratio-preserving Cloudinary Free optimized URL (c_limit never crops).
+ * Automatically serves WebP/AVIF via f_auto with configurable quality preset.
  */
-export function getOptimizedCloudinaryUrl(url: string, maxWidth = 1200): string {
+export function getOptimizedCloudinaryUrl(
+  url: string,
+  maxWidth = 1200,
+  quality: CloudinaryQualityPreset = 'good'
+): string {
   if (!url || !url.includes('res.cloudinary.com') || !url.includes('/image/upload/')) {
     return url;
   }
@@ -260,12 +371,34 @@ export function getOptimizedCloudinaryUrl(url: string, maxWidth = 1200): string 
     return url;
   }
 
-  return `${prefix}f_auto,q_auto,w_${maxWidth},c_limit/${rest}`;
+  return `${prefix}f_auto,q_auto:${quality},w_${maxWidth},c_limit/${rest}`;
 }
 
 /**
- * Generates a lightweight thumbnail URL preserving original aspect ratio (c_limit).
+ * Generates a lightweight WebP/AVIF thumbnail URL preserving original aspect ratio (c_limit).
+ * Uses q_auto:eco for noticeably smaller payloads and faster gallery loads.
  */
-export function getCloudinaryThumbnailUrl(url: string, maxWidth = 480): string {
-  return getOptimizedCloudinaryUrl(url, maxWidth);
+export function getCloudinaryThumbnailUrl(
+  url: string,
+  maxWidth = 480,
+  quality: CloudinaryQualityPreset = 'eco'
+): string {
+  return getOptimizedCloudinaryUrl(url, maxWidth, quality);
+}
+
+/**
+ * Builds a responsive `srcSet` string for Cloudinary images so mobile devices
+ * download smaller WebP/AVIF widths while desktop displays remain crisp.
+ */
+export function getCloudinaryResponsiveSrcSet(
+  url: string,
+  widths: number[] = [420, 680, 960],
+  quality: CloudinaryQualityPreset = 'eco'
+): string | undefined {
+  if (!url || !url.includes('res.cloudinary.com') || !url.includes('/image/upload/')) {
+    return undefined;
+  }
+  return widths
+    .map((w) => `${getOptimizedCloudinaryUrl(url, w, quality)} ${w}w`)
+    .join(', ');
 }
