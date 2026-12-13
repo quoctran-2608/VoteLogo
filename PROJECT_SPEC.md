@@ -44,7 +44,7 @@
 - **Tối ưu di động & người lớn tuổi:** Chữ rõ (`15px–16px`), tương phản cao, nút lựa chọn lớn (`min-h-[48px]`), luôn kèm chữ và biểu tượng (không chỉ dựa vào màu sắc).
 
 ### Bảng màu chuẩn — Thiền Vị (Trà Ngọc, Trầm Hương & Giấy Dó)
-- **Nền nhẹ thiền vị (Atmospheric Zen Backdrop):** Hình nền phong cách thủy mặc tối giản kết hợp nền giấy Dó sáng ấm, sương mờ non xanh, mặt hồ phẳng lặng và nhành trúc mảnh ở góc trên (`zen_mist_backdrop`), phủ lớp sương sáng rất nhẹ phía sau để tạo cảm giác thanh tịnh mà vẫn giữ độ đọc rõ ràng.
+- **Nền phong cảnh thiên nhiên thiền định (Atmospheric Zen Backdrop):** Ảnh phong cảnh núi sương sớm và mặt hồ phẳng lặng lúc bình minh (`zen_nature_landscape`) đặt cố định phía sau kèm lớp sương ấm dịu nhẹ, mang lại cảm giác tĩnh tại khi xem logo mà không làm giảm độ tương phản nội dung.
 - **Background (Canvas fallback):** `#F7F5EE`
 - **Surface (Thẻ & thanh điều hướng):** Kính giấy Dó mờ `rgba(255, 253, 249, 0.86–0.92)` (`backdrop-blur-md`, viền đá ấm `#E2DDD0`, bóng đổ nhẹ); riêng khung hiển thị từng logo luôn giữ nền trắng trung tính `#FFFFFF` để đánh giá đúng màu sắc thiết kế.
 - **Primary text (Mực tàu ấm):** `#232924`
