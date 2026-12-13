@@ -505,76 +505,77 @@ export function ProjectRoundsManager({
 
             return (
               <Card key={round.roundId} padding="md" className="space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F665D] tabular-nums">
-                      <span className="font-semibold text-[#232924]">
-                        Vòng #{round.roundNumber}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          round.status === 'open'
-                            ? 'font-semibold text-[#2E6B55]'
-                            : round.status === 'gallery'
-                              ? 'font-semibold text-[#7A541C]'
-                              : 'font-medium text-[#5F665D]'
-                        }
-                      >
-                        {ROUND_STATUS_LABELS[round.status]}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#232924] font-medium">
-                        {methodMeta.label}
-                        {(round.votingMethod === 'multiple_choice' ||
-                          round.votingMethod === 'multiple_with_favorite') &&
-                          (round.maxSelections !== null
-                            ? ` (tối đa ${round.maxSelections})`
-                            : ' (không giới hạn)')}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {round.validOptionCount} phương án logo hợp lệ
-                      </span>
-                      {round.hasResponses && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 font-medium text-[#2E6B55]">
-                            <Lock className="w-3 h-3" />
-                            Đã có phản hồi (Khóa cấu hình)
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    <h2 className="text-lg font-semibold text-[#232924]">
-                      {round.name}
-                    </h2>
-
-                    {round.instructions ? (
-                      <p className="text-sm text-[#5F665D] leading-relaxed whitespace-pre-line">
-                        {round.instructions}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-[#8C9187]">
-                        Chưa nhập hướng dẫn bình chọn cho thành viên.
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-[#5F665D]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarClock className="w-3.5 h-3.5" />
-                        Thời hạn: {formatDeadlineLabel(round.deadlineAtMs)}
-                      </span>
-                      {round.clonedFromRoundId && (
-                        <span>
-                          · Nhân bản từ vòng trước (tái sử dụng URL ảnh gốc)
+                <div className="space-y-2.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5F665D] tabular-nums">
+                    <span className="font-semibold text-[#232924]">
+                      Vòng #{round.roundNumber}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={
+                        round.status === 'open'
+                          ? 'font-semibold text-[#2E6B55]'
+                          : round.status === 'gallery'
+                            ? 'font-semibold text-[#7A541C]'
+                            : 'font-medium text-[#5F665D]'
+                      }
+                    >
+                      {ROUND_STATUS_LABELS[round.status]}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#232924] font-medium">
+                      {methodMeta.label}
+                      {(round.votingMethod === 'multiple_choice' ||
+                        round.votingMethod === 'multiple_with_favorite') &&
+                        (round.maxSelections !== null
+                          ? ` (tối đa ${round.maxSelections})`
+                          : ' (không giới hạn)')}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {round.validOptionCount} phương án logo hợp lệ
+                    </span>
+                    {round.hasResponses && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 font-medium text-[#2E6B55]">
+                          <Lock className="w-3 h-3" />
+                          Đã có phản hồi (Khóa cấu hình)
                         </span>
-                      )}
-                    </div>
+                      </>
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <h2 className="text-lg font-semibold text-[#232924] break-words">
+                    {round.name}
+                  </h2>
+
+                  {round.instructions ? (
+                    <p className="text-sm text-[#5F665D] leading-relaxed whitespace-pre-line max-w-4xl">
+                      {round.instructions}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#8C9187]">
+                      Chưa nhập hướng dẫn bình chọn cho thành viên.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 text-xs text-[#5F665D]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                      Thời hạn: {formatDeadlineLabel(round.deadlineAtMs)}
+                    </span>
+                    {round.clonedFromRoundId && (
+                      <span>
+                        · Nhân bản từ vòng trước (tái sử dụng URL ảnh gốc)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Dedicated Full-Width Action Bar (prevents text squeezing on any viewport) */}
+                <div className="pt-3.5 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -644,19 +645,17 @@ export function ProjectRoundsManager({
                         Đóng vòng
                       </Button>
                     )}
+                  </div>
 
-                    {(round.status === 'draft' ||
-                      round.status === 'gallery' ||
-                      round.status === 'open') && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {round.status !== 'cancelled' && (
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
-                        leftIcon={<XCircle className="w-3.5 h-3.5" />}
-                        onClick={() =>
-                          setConfirmAction({ round, type: 'cancelled' })
-                        }
+                        leftIcon={<Pencil className="w-3.5 h-3.5" />}
+                        onClick={() => openEditModal(round)}
                       >
-                        Hủy vòng
+                        Sửa
                       </Button>
                     )}
 
@@ -671,14 +670,18 @@ export function ProjectRoundsManager({
                       Nhân bản bản nháp
                     </Button>
 
-                    {round.status !== 'cancelled' && (
+                    {(round.status === 'draft' ||
+                      round.status === 'gallery' ||
+                      round.status === 'open') && (
                       <Button
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
-                        leftIcon={<Pencil className="w-3.5 h-3.5" />}
-                        onClick={() => openEditModal(round)}
+                        leftIcon={<XCircle className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          setConfirmAction({ round, type: 'cancelled' })
+                        }
                       >
-                        Sửa
+                        Hủy vòng
                       </Button>
                     )}
                   </div>
