@@ -280,5 +280,59 @@ export const DIRTY_DOZEN_SECURITY_CASES: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
     ruleClause: 'isValidSelectiveOptionUpdate() enforces lastImageAddedAt == request.time iff images.size() > existing().images.size(), else unchanged',
   },
+  {
+    id: 23,
+    name: 'Admin attempting to piggyback locked fields (active, coverImageUrl, code) onto a sortOrder reorder update',
+    actor: 'admin_google',
+    operation: 'update',
+    path: 'projects/bang-ha-den-giac-ngo/rounds/round_01/options/opt_a_01',
+    payload: {
+      sortOrder: 3,
+      active: false,
+      code: 'Z',
+    },
+    expected: 'PERMISSION_DENIED',
+    ruleClause: 'isValidOptionOrderUpdate() strictly requires affectedKeys().hasOnly(["sortOrder", "updatedAt"])',
+  },
+  {
+    id: 24,
+    name: 'Admin attempting to drop or replace an existing optionId in round.activeOptionIds after hasResponses == true',
+    actor: 'admin_google',
+    operation: 'update',
+    path: 'projects/bang-ha-den-giac-ngo/rounds/round_01',
+    payload: {
+      activeOptionIds: ['opt_b_02', 'opt_new_21'],
+      validOptionCount: 2,
+    },
+    expected: 'PERMISSION_DENIED',
+    ruleClause: 'isValidRoundOptionExpansion() enforces incoming().activeOptionIds.hasAll(existing) and size == existing.size + 1',
+  },
+  {
+    id: 25,
+    name: 'Admin attempting to append a phantom optionId to round.activeOptionIds without creating a valid active option in the round',
+    actor: 'admin_google',
+    operation: 'update',
+    path: 'projects/bang-ha-den-giac-ngo/rounds/round_01',
+    payload: {
+      activeOptionIds: ['opt_a_01', 'opt_b_02', 'opt_phantom_99'],
+      validOptionCount: 3,
+    },
+    expected: 'PERMISSION_DENIED',
+    ruleClause: 'isValidRoundOptionExpansion() verifies existsAfter & getAfter on options/{addedId} with active == true && images.size() >= 1',
+  },
+  {
+    id: 26,
+    name: 'Admin attempting to reset round.hasResponses from true back to false or change votingMethod',
+    actor: 'admin_google',
+    operation: 'update',
+    path: 'projects/bang-ha-den-giac-ngo/rounds/round_01',
+    payload: {
+      hasResponses: false,
+      votingMethod: 'single_choice',
+    },
+    expected: 'PERMISSION_DENIED',
+    ruleClause: 'match /rounds/{roundId} allow update: safeHasResponses(incoming()) == safeHasResponses(existing()) & votingMethod immutable when hasResponses',
+  },
 ];
+
 

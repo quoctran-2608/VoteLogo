@@ -1,4 +1,8 @@
-import type { LogoOptionRecord, OptionImageAsset } from '../types';
+import type {
+  LogoOptionRecord,
+  OptionImageAsset,
+  VotingRoundRecord,
+} from '../types';
 import {
   CLOUDINARY_PUBLIC_ID_MAX,
   IMAGE_CAPTION_MAX,
@@ -7,16 +11,26 @@ import {
   validateHttpsImageUrl,
 } from './validation';
 
+/**
+ * Content-bound image key (`${id}|${publicId}|${secureUrl}`) verified by Firestore Security Rules
+ * so existing published images cannot have their `secureUrl` silently swapped while keeping an old ID.
+ */
 export function buildOptionImageKey(
-  img: Pick<OptionImageAsset, 'id' | 'publicId'>
+  img: Pick<OptionImageAsset, 'id' | 'publicId' | 'secureUrl'>
 ): string {
-  return `${img.id}:${img.publicId}`;
+  return `${img.id}|${img.publicId}|${img.secureUrl}`;
 }
 
 export function buildOptionImageKeys(
-  images: Array<Pick<OptionImageAsset, 'id' | 'publicId'>>
+  images: Array<Pick<OptionImageAsset, 'id' | 'publicId' | 'secureUrl'>>
 ): string[] {
   return images.map((img) => buildOptionImageKey(img));
+}
+
+function buildAssetSlotKey(
+  img: Pick<OptionImageAsset, 'id' | 'publicId'>
+): string {
+  return `${img.id}:${img.publicId}`;
 }
 
 export type SelectiveImageUpdateValidation =
@@ -60,12 +74,12 @@ export function validateSelectiveOptionImageUpdate(
     };
   }
 
-  const existingByKey = new Map<string, OptionImageAsset>();
+  const existingBySlot = new Map<string, OptionImageAsset>();
   for (const existingImg of existingOption.images) {
-    existingByKey.set(buildOptionImageKey(existingImg), existingImg);
+    existingBySlot.set(buildAssetSlotKey(existingImg), existingImg);
   }
 
-  const seenKeys = new Set<string>();
+  const seenSlots = new Set<string>();
   const normalized: OptionImageAsset[] = [];
   let addedCount = 0;
 
@@ -83,18 +97,18 @@ export function validateSelectiveOptionImageUpdate(
       };
     }
 
-    const key = `${safeId}:${safePublicId}`;
-    if (seenKeys.has(key)) {
+    const slotKey = `${safeId}:${safePublicId}`;
+    if (seenSlots.has(slotKey)) {
       return {
         ok: false,
         error: `Ảnh #${i + 1} bị trùng lặp trong danh sách.`,
       };
     }
-    seenKeys.add(key);
+    seenSlots.add(slotKey);
 
-    const existingMatch = existingByKey.get(key);
+    const existingMatch = existingBySlot.get(slotKey);
     if (existingMatch) {
-      // Strictly preserve original immutable asset properties; allow caption & sortOrder updates only
+      // Strictly preserve original immutable asset properties; reject any secureUrl replacement
       if (candidate.secureUrl.trim() !== existingMatch.secureUrl) {
         return {
           ok: false,
@@ -188,9 +202,9 @@ export function validateSelectiveOptionImageUpdate(
     });
   }
 
-  // Verify every single previously existing image key is still present
-  for (const existingKey of existingByKey.keys()) {
-    if (!seenKeys.has(existingKey)) {
+  // Verify every single previously existing image slot is still present
+  for (const existingSlot of existingBySlot.keys()) {
+    if (!seenSlots.has(existingSlot)) {
       return {
         ok: false,
         error:
@@ -207,6 +221,20 @@ export function validateSelectiveOptionImageUpdate(
     coverPublicId: existingOption.coverPublicId,
     addedCount,
   };
+}
+
+/**
+ * Returns true when an option was added by Admin AFTER the member last submitted/updated their ballot.
+ * Zero extra Firestore writes on view.
+ */
+export function isNewlyAddedOptionSinceVote(
+  option: Pick<LogoOptionRecord, 'createdAtMs'>,
+  voterUpdatedAtMs: number | null
+): boolean {
+  if (voterUpdatedAtMs === null || option.createdAtMs === null) {
+    return false;
+  }
+  return option.createdAtMs > voterUpdatedAtMs;
 }
 
 /**
@@ -245,5 +273,33 @@ export function hasSupplementalImagesSinceLastVote(
     (opt) =>
       opt.lastImageAddedAtMs !== null &&
       opt.lastImageAddedAtMs > voterUpdatedAtMs
+  );
+}
+
+/**
+ * Returns true when an already-voted member should see the non-blocking inline notice that
+ * the voting round has new content (either a brand-new logo option added OR supplemental images appended
+ * after their latest ballot update). Zero extra Firestore writes on view.
+ */
+export function hasNewRoundContentSinceLastVote(
+  round: Pick<VotingRoundRecord, 'lastContentUpdatedAtMs'> | null,
+  options: Array<Pick<LogoOptionRecord, 'createdAtMs' | 'lastImageAddedAtMs'>>,
+  voterUpdatedAtMs: number | null
+): boolean {
+  if (voterUpdatedAtMs === null) {
+    return false;
+  }
+  if (
+    round &&
+    round.lastContentUpdatedAtMs !== null &&
+    round.lastContentUpdatedAtMs > voterUpdatedAtMs
+  ) {
+    return true;
+  }
+  return options.some(
+    (opt) =>
+      (opt.createdAtMs !== null && opt.createdAtMs > voterUpdatedAtMs) ||
+      (opt.lastImageAddedAtMs !== null &&
+        opt.lastImageAddedAtMs > voterUpdatedAtMs)
   );
 }

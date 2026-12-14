@@ -773,12 +773,12 @@ export function ProjectRoundsManager({
               <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
               <div>
                 <strong>Vòng này đã có phiếu / góp ý của thành viên.</strong>{' '}
-                Phương thức bình chọn, giới hạn lựa chọn và danh sách phương án
-                logo đã được khóa để bảo toàn tính công bằng (kiểm tra bởi
-                Firestore Security Rules). Bạn vẫn có thể sửa tên vòng, hướng
-                dẫn, thời hạn và bổ sung hình ảnh minh họa cho các phương án
-                hiện có; nếu cần thay đổi thiết kế cốt lõi hoặc phương thức, hãy
-                nhân bản sang vòng mới.
+                Phương thức bình chọn và giới hạn lựa chọn đã được khóa để bảo
+                toàn phiếu cũ (kiểm tra bởi Firestore Security Rules). Bạn vẫn
+                có thể sửa tên vòng, hướng dẫn, thời hạn, thêm phương án logo
+                mới, đổi vị trí hiển thị và bổ sung ảnh biến thể cho các phương
+                án hiện có; nếu cần thay đổi phương thức bình chọn hoặc xóa
+                phương án cũ, hãy nhân bản sang vòng mới.
               </div>
             </div>
           )}

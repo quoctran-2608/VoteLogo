@@ -98,3 +98,24 @@
 | 20 | Admin attempting to delete an existing image or shrink `images.size()` after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1/options/opt_a` (`images.size() < existing`) | `PERMISSION_DENIED` |
 | 21 | Admin attempting to swap an existing image key (`imageKeys`), change `coverImageUrl`/`coverPublicId`, or toggle `active`/`sortOrder` after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1/options/opt_a` (mutated cover/key/active) | `PERMISSION_DENIED` |
 | 22 | Admin attempting to forge `lastImageAddedAt` (non-`request.time` when adding, or mutating when no image was added) | `UPDATE /projects/p1/rounds/r1/options/opt_a` (forged `lastImageAddedAt`) | `PERMISSION_DENIED` |
+
+## 5. Operation-Separated Rules for Active-Round Evolution (Stage 11)
+
+1. **Separated Display Reorder (`isValidOptionOrderUpdate`)**:
+   - Admin may update ONLY `['sortOrder', 'updatedAt']` on `/options/{optionId}` regardless of `round.hasResponses`, with `0 <= sortOrder <= 500` and `updatedAt == request.time`.
+   - Avoids re-validating untouched image arrays or reading the parent round, eliminating unnecessary expression/read overhead while making it impossible to alter `optionId`, `code`, `images`, `coverImageUrl`, `active`, or text fields via reorder permission.
+2. **Atomic Post-Response New Option Addition (`isValidRoundOptionExpansion`)**:
+   - Admin may create a new active, valid (`images.size() >= 1`) option in an `'open'` round even when `hasResponses == true`, atomically paired with expanding `round.activeOptionIds` (strictly monotonic: `incoming().activeOptionIds.hasAll(existing)` and `size == existing.size + 1`), syncing `round.validOptionCount == activeOptionIds.size()`, setting `round.lastContentUpdatedAt == request.time`, and verifying via `existsAfter` + `getAfter` that the newly appended `optionId` actually exists as an active option in that exact round.
+   - Removing or replacing any existing `optionId` from `activeOptionIds`, resetting `hasResponses`, or modifying `votingMethod`/`maxSelections` remains strictly `PERMISSION_DENIED`.
+3. **Content-Bound Image Preservation (`id|publicId|secureUrl`)**:
+   - `imageKeys` binds `${img.id}|${img.publicId}|${img.secureUrl}` (not just ID/publicId) and cross-checks first, midpoint, and last slots in `images` so existing image URLs cannot be silently replaced while keeping old keys.
+
+### Additional Adversarial Payloads (Stage 11)
+
+| # | Attack Vector | Target Path / Endpoint | Expected Result |
+| :--- | :--- | :--- | :--- |
+| 23 | Admin attempting to piggyback `code`, `active`, or `coverImageUrl` inside a `sortOrder` update after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1/options/opt_a` (`sortOrder` + `active: false`) | `PERMISSION_DENIED` |
+| 24 | Admin attempting to remove or replace an existing `optionId` in `round.activeOptionIds` when adding a new option after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1` (drops `opt_a`, adds `opt_u`) | `PERMISSION_DENIED` |
+| 25 | Admin attempting to append a phantom `optionId` to `round.activeOptionIds` without creating a valid active option in that round | `UPDATE /projects/p1/rounds/r1` (`activeOptionIds` + phantom ID) | `PERMISSION_DENIED` |
+| 26 | Admin attempting to reset `round.hasResponses` from `true` back to `false` or change `votingMethod` during option addition | `UPDATE /projects/p1/rounds/r1` (`hasResponses: false`) | `PERMISSION_DENIED` |
+

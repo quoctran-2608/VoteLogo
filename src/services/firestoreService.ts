@@ -312,6 +312,7 @@ function mapVotingRoundDoc(
     closedAtMs: timestampToMs(data.closedAt),
     publishMode,
     publishedAtMs: timestampToMs(data.publishedAt),
+    lastContentUpdatedAtMs: timestampToMs(data.lastContentUpdatedAt),
     approval: mapApprovalDecision(data.approval),
     createdByUid:
       typeof data.createdByUid === 'string' ? data.createdByUid : '',
@@ -1873,6 +1874,7 @@ export async function createVotingRoundByAdmin(
     clonedFromRoundId: '',
     publishMode: 'private',
     publishedAt: null,
+    lastContentUpdatedAt: null,
     approval: null,
     createdByUid: uid,
     createdAt: now,
@@ -1998,6 +2000,7 @@ export async function duplicateRoundAsDraftByAdmin(
     // Duplicating a round NEVER copies ballots, participation, publishedResults, or approval
     publishMode: 'private',
     publishedAt: null,
+    lastContentUpdatedAt: null,
     approval: null,
     createdByUid: uid,
     createdAt: now,
@@ -2761,17 +2764,25 @@ export async function createLogoOptionByAdmin(
 ): Promise<
   { ok: true; optionId: string; code: string } | { ok: false; error: string }
 > {
-  if (round.hasResponses) {
+  if (round.status === 'closed' || round.status === 'cancelled') {
     return {
       ok: false,
       error:
-        'Vòng này đã có phản hồi nên đã khóa danh sách phương án. Hãy nhân bản sang vòng mới để thêm hoặc thay đổi thiết kế.',
+        'Vòng đã đóng hoặc đã hủy nên không thể thêm phương án mới. Hãy nhân bản sang vòng mới nếu muốn tiếp tục.',
     };
   }
 
   const imgCheck = normalizeAndValidateOptionImages(input.images);
   if (!imgCheck.ok) {
     return { ok: false, error: imgCheck.error };
+  }
+
+  if (round.hasResponses && (!input.active || imgCheck.images.length < 1)) {
+    return {
+      ok: false,
+      error:
+        'Vòng đang mở đã có phiếu bình chọn yêu cầu phương án mới phải có ít nhất 1 hình ảnh và ở trạng thái hiển thị.',
+    };
   }
 
   const nextCode =
@@ -2797,69 +2808,171 @@ export async function createLogoOptionByAdmin(
     )
   );
 
-  const isNewValid = input.active && imgCheck.images.length >= 1;
-  const existingValidIds = existingOptions
-    .filter((o) => o.active && o.images.length >= 1)
-    .map((o) => o.optionId);
-  const nextActiveOptionIds = Array.from(
-    new Set(isNewValid ? [...existingValidIds, optionId] : existingValidIds)
-  ).slice(0, 50);
-  const nextValidOptionCount = nextActiveOptionIds.length;
-
-  const batch = writeBatch(db);
-  const now = serverTimestamp();
-
-  batch.set(
-    doc(db, 'projects', project.projectId, 'rounds', round.roundId, 'options', optionId),
-    {
-      optionId,
-      projectId: project.projectId,
-      roundId: round.roundId,
-      code: nextCode,
-      conceptName,
-      description,
-      coverImageUrl: imgCheck.coverImageUrl,
-      coverPublicId: imgCheck.coverPublicId,
-      images: imgCheck.images,
-      imageCount: imgCheck.images.length,
-      imageKeys: buildOptionImageKeys(imgCheck.images),
-      lastImageAddedAt: null,
-      sortOrder,
-      active: input.active,
-      clonedFromOptionId: '',
-      createdByUid: uid,
-      createdAt: now,
-      updatedAt: now,
-    }
+  const projectRef = doc(db, 'projects', project.projectId);
+  const roundRef = doc(db, 'projects', project.projectId, 'rounds', round.roundId);
+  const optionRef = doc(
+    db,
+    'projects',
+    project.projectId,
+    'rounds',
+    round.roundId,
+    'options',
+    optionId
   );
 
-  batch.update(doc(db, 'projects', project.projectId, 'rounds', round.roundId), {
-    validOptionCount: Math.min(500, nextValidOptionCount),
-    activeOptionIds: nextActiveOptionIds,
-    updatedAt: now,
-  });
-
-  // Keep parent project coverImageUrl / logoCount helpful if empty or this is the active open round
-  const isOpenRound =
-    round.status === 'open' || project.openRoundId === round.roundId;
-  const shouldSetProjectCover =
-    !project.coverImageUrl && Boolean(imgCheck.coverImageUrl) && input.active;
-  if (isOpenRound || shouldSetProjectCover) {
-    const projectUpdate: Record<string, unknown> = {
-      updatedAt: now,
-    };
-    if (isOpenRound) {
-      projectUpdate.logoCount = Math.min(500, nextValidOptionCount);
-    }
-    if (shouldSetProjectCover) {
-      projectUpdate.coverImageUrl = imgCheck.coverImageUrl;
-    }
-    batch.update(doc(db, 'projects', project.projectId), projectUpdate);
-  }
+  const fallbackExistingValidIds = existingOptions
+    .filter((o) => o.active && o.images.length >= 1)
+    .map((o) => o.optionId);
 
   try {
-    await batch.commit();
-    return { ok: true, optionId, code: nextCode };
+    const txResult = await runTransaction(db, async (tx) => {
+      const [projectSnap, roundSnap, optionSnap] = await Promise.all([
+        tx.get(projectRef),
+        tx.get(roundRef),
+        tx.get(optionRef),
+      ]);
+
+      if (!projectSnap.exists()) {
+        return { ok: false as const, error: 'Không tìm thấy dự án.' };
+      }
+      if (!roundSnap.exists()) {
+        return { ok: false as const, error: 'Không tìm thấy vòng bình chọn.' };
+      }
+      if (optionSnap.exists()) {
+        return {
+          ok: false as const,
+          error:
+            'Mã phương án vừa tạo bị trùng trên máy chủ. Vui lòng thử lưu lại.',
+        };
+      }
+
+      const liveProject = projectSnap.data() as Record<string, unknown>;
+      const liveRound = roundSnap.data() as Record<string, unknown>;
+      const liveStatus =
+        typeof liveRound.status === 'string' ? liveRound.status : round.status;
+      const liveHasResponses = Boolean(liveRound.hasResponses);
+
+      if (liveStatus === 'closed' || liveStatus === 'cancelled') {
+        return {
+          ok: false as const,
+          error:
+            'Vòng đã đóng hoặc đã hủy nên không thể thêm phương án mới.',
+        };
+      }
+
+      const isNewValid = input.active && imgCheck.images.length >= 1;
+      if (liveHasResponses) {
+        if (liveStatus !== 'open') {
+          return {
+            ok: false as const,
+            error:
+              'Chỉ có thể thêm phương án mới vào vòng đang mở bình chọn khi đã có phiếu.',
+          };
+        }
+        if (!isNewValid) {
+          return {
+            ok: false as const,
+            error:
+              'Vòng đã nhận phiếu yêu cầu phương án mới phải có ít nhất 1 ảnh hợp lệ và đang hiển thị.',
+          };
+        }
+      }
+
+      const rawLiveActiveIds = Array.isArray(liveRound.activeOptionIds)
+        ? liveRound.activeOptionIds.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0
+          )
+        : [];
+      const baseActiveIds =
+        rawLiveActiveIds.length > 0
+          ? rawLiveActiveIds
+          : fallbackExistingValidIds;
+
+      const dedupedBase = Array.from(new Set(baseActiveIds)).filter(
+        (id) => id !== optionId
+      );
+
+      if (isNewValid && dedupedBase.length >= 50) {
+        return {
+          ok: false as const,
+          error: 'Mỗi vòng bình chọn hỗ trợ tối đa 50 phương án logo hợp lệ.',
+        };
+      }
+
+      // Append new optionId strictly at the tail so Rules can verify nextIds[last] in O(1)
+      const nextActiveOptionIds = isNewValid
+        ? [...dedupedBase, optionId]
+        : dedupedBase;
+      const nextValidOptionCount = nextActiveOptionIds.length;
+      const now = serverTimestamp();
+
+      tx.set(optionRef, {
+        optionId,
+        projectId: project.projectId,
+        roundId: round.roundId,
+        code: nextCode,
+        conceptName,
+        description,
+        coverImageUrl: imgCheck.coverImageUrl,
+        coverPublicId: imgCheck.coverPublicId,
+        images: imgCheck.images,
+        imageCount: imgCheck.images.length,
+        imageKeys: buildOptionImageKeys(imgCheck.images),
+        lastImageAddedAt: null,
+        sortOrder,
+        active: input.active,
+        clonedFromOptionId: '',
+        createdByUid: uid,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      if (liveHasResponses) {
+        // Exact 4 keys permitted by isValidRoundOptionExpansion in firestore.rules
+        tx.update(roundRef, {
+          activeOptionIds: nextActiveOptionIds,
+          validOptionCount: Math.min(500, nextValidOptionCount),
+          lastContentUpdatedAt: now,
+          updatedAt: now,
+        });
+      } else {
+        tx.update(roundRef, {
+          activeOptionIds: nextActiveOptionIds,
+          validOptionCount: Math.min(500, nextValidOptionCount),
+          updatedAt: now,
+        });
+      }
+
+      const liveOpenRoundId =
+        typeof liveProject.openRoundId === 'string'
+          ? liveProject.openRoundId
+          : '';
+      const liveCoverUrl =
+        typeof liveProject.coverImageUrl === 'string'
+          ? liveProject.coverImageUrl
+          : '';
+      const isOpenRound =
+        liveStatus === 'open' || liveOpenRoundId === round.roundId;
+      const shouldSetProjectCover =
+        !liveCoverUrl && Boolean(imgCheck.coverImageUrl) && input.active;
+
+      if (isOpenRound || shouldSetProjectCover) {
+        const projectUpdate: Record<string, unknown> = {
+          updatedAt: now,
+        };
+        if (isOpenRound) {
+          projectUpdate.logoCount = Math.min(500, nextValidOptionCount);
+        }
+        if (shouldSetProjectCover) {
+          projectUpdate.coverImageUrl = imgCheck.coverImageUrl;
+        }
+        tx.update(projectRef, projectUpdate);
+      }
+
+      return { ok: true as const, optionId, code: nextCode };
+    });
+
+    return txResult;
   } catch (error) {
     handleFirestoreError(
       error,
@@ -3048,84 +3161,123 @@ export async function updateLogoOptionByAdmin(
   }
 }
 
+/**
+ * Atomically updates display order (`sortOrder`) for options in a round — allowed BOTH before
+ * and after responses exist (powered by lightweight `isValidOptionOrderUpdate` in firestore.rules).
+ * - For adjacent 2-option swaps without duplicate-order collisions: uses `runTransaction` to read
+ *   live server `sortOrder` values and swap ONLY those 2 documents atomically (prevents stale overwrites).
+ * - If duplicate `sortOrder` collisions exist (legacy tie-break): normalizes all changed docs in
+ *   ONE single atomic `writeBatch` (zero partial writes, zero uncoordinated chunking).
+ */
 export async function reorderLogoOptionsByAdmin(
   projectId: string,
   roundId: string,
   orderedOptions: LogoOptionRecord[],
-  roundHasResponses = false,
+  _roundHasResponses = false,
   swapPair?: [LogoOptionRecord, LogoOptionRecord]
 ): Promise<void> {
-  if (roundHasResponses) {
-    throw new Error(
-      'Vòng này đã có phản hồi nên không thể thay đổi thứ tự các phương án logo.'
-    );
-  }
-
-  // Fast-path: when swapping 2 adjacent options whose sortOrder values are distinct
-  // and not shared with any third option, update ONLY those 2 docs in one atomic batch.
-  // This avoids exceeding Firestore Security Rules' batch get()/exists() quota when a round has many options.
   if (swapPair) {
     const [first, second] = swapPair;
-    const firstOrder = first.sortOrder;
-    const secondOrder = second.sortOrder;
-    const hasCollision =
-      firstOrder === secondOrder ||
-      orderedOptions.some(
-        (opt) =>
-          opt.optionId !== first.optionId &&
-          opt.optionId !== second.optionId &&
-          (opt.sortOrder === firstOrder || opt.sortOrder === secondOrder)
-      );
+    const firstRef = doc(
+      db,
+      'projects',
+      projectId,
+      'rounds',
+      roundId,
+      'options',
+      first.optionId
+    );
+    const secondRef = doc(
+      db,
+      'projects',
+      projectId,
+      'rounds',
+      roundId,
+      'options',
+      second.optionId
+    );
 
-    if (!hasCollision) {
-      const batch = writeBatch(db);
-      const now = serverTimestamp();
-      batch.update(
-        doc(db, 'projects', projectId, 'rounds', roundId, 'options', first.optionId),
-        { sortOrder: secondOrder, updatedAt: now }
-      );
-      batch.update(
-        doc(db, 'projects', projectId, 'rounds', roundId, 'options', second.optionId),
-        { sortOrder: firstOrder, updatedAt: now }
-      );
-      try {
-        await batch.commit();
-        return;
-      } catch (error) {
-        handleFirestoreError(
-          error,
-          OperationType.UPDATE,
-          `projects/${projectId}/rounds/${roundId}/options`
+    const otherOrders = new Set(
+      orderedOptions
+        .filter(
+          (opt) =>
+            opt.optionId !== first.optionId && opt.optionId !== second.optionId
+        )
+        .map((opt) => opt.sortOrder)
+    );
+
+    try {
+      const swapped = await runTransaction(db, async (tx) => {
+        const [firstSnap, secondSnap] = await Promise.all([
+          tx.get(firstRef),
+          tx.get(secondRef),
+        ]);
+        if (!firstSnap.exists() || !secondSnap.exists()) {
+          throw new Error(
+            'Không tìm thấy phương án logo trên máy chủ để đổi vị trí.'
+          );
+        }
+
+        const liveFirstOrder = Number(
+          (firstSnap.data() as Record<string, unknown>).sortOrder ??
+            first.sortOrder
         );
+        const liveSecondOrder = Number(
+          (secondSnap.data() as Record<string, unknown>).sortOrder ??
+            second.sortOrder
+        );
+
+        const hasCollision =
+          !Number.isFinite(liveFirstOrder) ||
+          !Number.isFinite(liveSecondOrder) ||
+          liveFirstOrder === liveSecondOrder ||
+          otherOrders.has(liveFirstOrder) ||
+          otherOrders.has(liveSecondOrder);
+
+        if (hasCollision) {
+          return false;
+        }
+
+        const now = serverTimestamp();
+        tx.update(firstRef, { sortOrder: liveSecondOrder, updatedAt: now });
+        tx.update(secondRef, { sortOrder: liveFirstOrder, updatedAt: now });
+        return true;
+      });
+
+      if (swapped) {
+        return;
       }
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.UPDATE,
+        `projects/${projectId}/rounds/${roundId}/options`
+      );
     }
   }
 
-  // Fallback for tie-break collisions or full normalization: commit in small chunks (<= 4 docs/batch)
-  // so every batch stays safely below Firestore Security Rules' 20 get/exists call limit.
+  // Tie-break / full normalization: ONE single atomic writeBatch (safe for 20-50+ options
+  // because isValidOptionOrderUpdate checks only ['sortOrder', 'updatedAt'] + cached isAdmin()).
   const updates = orderedOptions
     .map((opt, idx) => ({ opt, idx }))
     .filter(({ opt, idx }) => opt.sortOrder !== idx);
 
   if (updates.length === 0) return;
 
-  const CHUNK_SIZE = 4;
+  const batch = writeBatch(db);
+  const now = serverTimestamp();
+  updates.forEach(({ opt, idx }) => {
+    batch.update(
+      doc(db, 'projects', projectId, 'rounds', roundId, 'options', opt.optionId),
+      {
+        sortOrder: Math.min(500, Math.max(0, idx)),
+        updatedAt: now,
+      }
+    );
+  });
+
   try {
-    for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
-      const batch = writeBatch(db);
-      const now = serverTimestamp();
-      const chunk = updates.slice(i, i + CHUNK_SIZE);
-      chunk.forEach(({ opt, idx }) => {
-        batch.update(
-          doc(db, 'projects', projectId, 'rounds', roundId, 'options', opt.optionId),
-          {
-            sortOrder: idx,
-            updatedAt: now,
-          }
-        );
-      });
-      await batch.commit();
-    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(
       error,

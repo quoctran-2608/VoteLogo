@@ -59,8 +59,9 @@ import {
   type VotingDraftState,
 } from '../../utils/votingDraft';
 import {
+  hasNewRoundContentSinceLastVote,
   hasOptionNewImages,
-  hasSupplementalImagesSinceLastVote,
+  isNewlyAddedOptionSinceVote,
 } from '../../utils/optionSelectiveLock';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -615,10 +616,10 @@ export function LogoGalleryPage({
   );
   const hasExistingBallot = Boolean(participationStatus);
   const voterUpdatedAtMs = participationStatus?.updatedAtMs ?? null;
-  const showSupplementalImagesNotice = Boolean(
+  const showNewContentNotice = Boolean(
     canVoteNow &&
       !participationLoading &&
-      hasSupplementalImagesSinceLastVote(options, voterUpdatedAtMs)
+      hasNewRoundContentSinceLastVote(openRound, options, voterUpdatedAtMs)
   );
 
   const primaryCtaLabel = (() => {
@@ -850,8 +851,8 @@ export function LogoGalleryPage({
           </div>
         )}
 
-      {/* Non-blocking Notice for Prior Voters When Supplemental Images Were Added */}
-      {showSupplementalImagesNotice && (
+      {/* Non-blocking Notice for Prior Voters When New Options or Supplemental Images Were Added */}
+      {showNewContentNotice && (
         <div
           role="status"
           className="rounded-2xl border border-[#E8CFA1] bg-[#FBF3E4]/95 backdrop-blur-md px-4 py-3 flex items-start gap-2.5 text-sm text-[#633F0D]"
@@ -861,8 +862,8 @@ export function LogoGalleryPage({
             aria-hidden="true"
           />
           <p className="leading-relaxed">
-            Phương án có ảnh mới. Bình chọn của quý vị vẫn được giữ nguyên và có
-            thể chỉnh sửa nếu muốn.
+            Vòng bình chọn có nội dung mới. Phiếu của quý vị vẫn được giữ nguyên
+            và có thể chỉnh sửa nếu muốn.
           </p>
         </div>
       )}
@@ -960,6 +961,10 @@ export function LogoGalleryPage({
                 }
                 disabled={isDeadlinePassed || isSubmitting}
                 exhibitionMode={effectiveExhibitionMode}
+                isNewOption={isNewlyAddedOptionSinceVote(
+                  option,
+                  canVoteNow ? voterUpdatedAtMs : null
+                )}
                 hasNewImages={hasOptionNewImages(
                   option,
                   canVoteNow ? voterUpdatedAtMs : null

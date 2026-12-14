@@ -328,6 +328,11 @@
           "format": "date-time",
           "description": "Optional server timestamp when results were published to members (or null when private)."
         },
+        "lastContentUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp set whenever Admin adds a new option to an open round that already has responses (null otherwise)."
+        },
         "approval": {
           "type": "object",
           "description": "Optional authority design approval decision recorded by Admin (status: undecided|approved|revision_requested, approvedOptionId, approvedOptionCode, approvedOptionName, version, approverName, decisionDate, reason, updatedByUid, updatedAtMs)."
@@ -434,7 +439,7 @@
         },
         "imageKeys": {
           "type": "array",
-          "description": "Optional bounded list of unique '${id}:${publicId}' keys matching images (0..20) used by Firestore Security Rules for O(1) preservation verification after hasResponses is true."
+          "description": "Optional bounded list of unique content-bound '${id}|${publicId}|${secureUrl}' keys matching images (0..20) used by Firestore Security Rules for O(1) preservation verification after hasResponses is true."
         },
         "lastImageAddedAt": {
           "type": "string",

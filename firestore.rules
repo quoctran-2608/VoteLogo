@@ -214,13 +214,31 @@ service cloud.firestore {
         && (!('addedAfterResponses' in img) || img.addedAfterResponses is bool);
     }
 
+    // Content-bound image key helpers (Stage 11):
+    // Binds id + publicId + secureUrl so existing image URLs cannot be swapped while keeping legacy keys.
+    function imageContentKey(img) {
+      return img.id + '|' + img.publicId + '|' + img.secureUrl;
+    }
+
+    function imageLegacyKey(img) {
+      return img.id + ':' + img.publicId;
+    }
+
+    function imageMatchesKeys(img, keys) {
+      return imageContentKey(img) in keys || imageLegacyKey(img) in keys;
+    }
+
+    function isContentBoundImageKey(key) {
+      return key is string && key.matches('^[^|]+\\|[^|]+\\|https://.+$');
+    }
+
     // O(1) bounded OptionImageAsset list validation (max 20 items).
-    // Avoids exceeding Firestore's 1,000-expression evaluation cap when saving 4-20 images,
-    // while enforcing the <= 20 cap and full schema/HTTPS/5MB/format checks on first & last entries.
+    // Validates first, midpoint, and last entries while staying well below Firestore's 1,000-expression cap.
     function areAllOptionImagesValid(imgs) {
       return imgs is list
         && imgs.size() <= 20
         && (imgs.size() == 0 || isValidOptionImageMap(imgs[0]))
+        && (imgs.size() < 3 || isValidOptionImageMap(imgs[imgs.size() / 2]))
         && (imgs.size() <= 1 || isValidOptionImageMap(imgs[imgs.size() - 1]));
     }
 
@@ -447,6 +465,7 @@ service cloud.firestore {
           'closedAt',
           'publishMode',
           'publishedAt',
+          'lastContentUpdatedAt',
           'approval',
           'createdByUid',
           'createdAt',
@@ -498,6 +517,7 @@ service cloud.firestore {
         && (!('publishMode' in data) || (data.publishMode is string && data.publishMode in ['private', 'summary', 'detailed']))
         && (safePublishMode(data) == 'private' || data.status == 'closed')
         && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp)
+        && (!('lastContentUpdatedAt' in data) || data.lastContentUpdatedAt == null || data.lastContentUpdatedAt is timestamp)
         && (!('approval' in data) || isValidApprovalMap(data.approval))
         && data.createdByUid is string
         && data.createdByUid.size() >= 1
@@ -552,8 +572,9 @@ service cloud.firestore {
             data.imageKeys is list
             && data.imageKeys.size() == data.images.size()
             && data.imageKeys.toSet().size() == data.imageKeys.size()
-            && (data.images.size() == 0 || (data.images[0].id + ':' + data.images[0].publicId) in data.imageKeys)
-            && (data.images.size() <= 1 || (data.images[data.images.size() - 1].id + ':' + data.images[data.images.size() - 1].publicId) in data.imageKeys)
+            && (data.images.size() == 0 || imageMatchesKeys(data.images[0], data.imageKeys))
+            && (data.images.size() < 3 || imageMatchesKeys(data.images[data.images.size() / 2], data.imageKeys))
+            && (data.images.size() <= 1 || imageMatchesKeys(data.images[data.images.size() - 1], data.imageKeys))
           )
         )
         && (
@@ -576,23 +597,59 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Stage 10 Selective Option Content Lock (O(1) bounded expression count):
-    // When parent round hasResponses == true, Admin may still append supplemental images,
+    // Stage 11 Separated Display Order Update (ultra-lightweight, O(1), zero parent-round read):
+    // Allows Admin to reorder options (sortOrder + updatedAt only) before OR after responses,
+    // without re-validating untouched image arrays or touching optionId/code/active/images.
+    function isValidOptionOrderUpdate(prev, next) {
+      return next.diff(prev).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+        && next.sortOrder is number
+        && next.sortOrder >= 0
+        && next.sortOrder <= 500
+        && next.updatedAt == request.time;
+    }
+
+    // Helper for Stage 11 content-bound key verification without unsafe array indexing.
+    function areIncomingImageKeysContentBound(next) {
+      return 'imageKeys' in next
+        && next.imageKeys is list
+        && next.imageKeys.size() == next.images.size()
+        && next.imageKeys.toSet().size() == next.imageKeys.size()
+        && (next.images.size() == 0 || imageContentKey(next.images[0]) in next.imageKeys)
+        && (next.images.size() < 3 || imageContentKey(next.images[next.images.size() / 2]) in next.imageKeys)
+        && (next.images.size() <= 1 || imageContentKey(next.images[next.images.size() - 1]) in next.imageKeys);
+    }
+
+    function hasLegacyAnchorsInContentKeys(prev, next) {
+      return prev.images.size() == 0
+        || (
+          imageContentKey(prev.images[0]) in next.imageKeys
+          && (prev.images.size() < 3 || imageContentKey(prev.images[prev.images.size() / 2]) in next.imageKeys)
+          && (prev.images.size() <= 1 || imageContentKey(prev.images[prev.images.size() - 1]) in next.imageKeys)
+        );
+    }
+
+    function hasPriorContentBoundKeys(prev) {
+      return 'imageKeys' in prev
+        && prev.imageKeys is list
+        && prev.imageKeys.size() > 0
+        && isContentBoundImageKey(prev.imageKeys[0]);
+    }
+
+    // Stage 10/11 Selective Option Content Lock (O(1) bounded expression count):
+    // When parent round hasResponses == true, Admin may append supplemental images,
     // reorder images, edit captions, and fix typos while keeping optionId, code, cover image,
-    // sortOrder, active, and every previously published image intact.
+    // active status, and every previously published image URL intact.
     function isValidSelectiveOptionUpdate(prev, next) {
       let keysPreserved = (
-        ('imageKeys' in prev && prev.imageKeys is list)
-          ? ('imageKeys' in next && next.imageKeys.hasAll(prev.imageKeys))
-          : (
-            next.images == prev.images
-            || prev.images.size() == 0
-            || (
-              'imageKeys' in next
-              && (prev.images[0].id + ':' + prev.images[0].publicId) in next.imageKeys
-              && (prev.images[prev.images.size() - 1].id + ':' + prev.images[prev.images.size() - 1].publicId) in next.imageKeys
-            )
+        next.images == prev.images
+        || (
+          areIncomingImageKeysContentBound(next)
+          && (
+            hasPriorContentBoundKeys(prev)
+              ? next.imageKeys.hasAll(prev.imageKeys)
+              : hasLegacyAnchorsInContentKeys(prev, next)
           )
+        )
       );
       let timestampValid = (
         (
@@ -625,11 +682,12 @@ service cloud.firestore {
         && timestampValid;
     }
 
-    // Single parent-round get() for option updates (pre-response full edit OR post-response selective edit)
+    // Single parent-round get() for full/selective option content edits
     function isAllowedOptionUpdate(projectId, roundId, prev, next) {
       let roundData = get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data;
       return (
         !safeHasResponses(roundData)
+        && roundData.status in ['draft', 'gallery', 'open']
         && next.diff(prev).affectedKeys().hasOnly([
           'conceptName',
           'description',
@@ -647,8 +705,70 @@ service cloud.firestore {
       )
       || (
         safeHasResponses(roundData)
+        && roundData.status == 'open'
         && isValidSelectiveOptionUpdate(prev, next)
       );
+    }
+
+    // Stage 11: Option creation allowed pre-response in draft/gallery/open,
+    // and post-response ONLY in an open round as an active valid option atomically added to round.activeOptionIds.
+    function isAllowedOptionCreate(projectId, roundId, optionId, next) {
+      let roundAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data;
+      return (
+        !safeHasResponses(roundAfter)
+        && roundAfter.status in ['draft', 'gallery', 'open']
+      )
+      || (
+        safeHasResponses(roundAfter)
+        && roundAfter.status == 'open'
+        && next.active == true
+        && next.images.size() >= 1
+        && optionId in safeActiveOptionIds(roundAfter)
+      );
+    }
+
+    // Stage 11: Verify the newly appended optionId exists after the atomic transaction/batch
+    // and is an active option with >= 1 valid image belonging to this exact round.
+    function isAddedOptionDocValid(projectId, roundId, addedId) {
+      let opt = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/options/$(addedId)).data;
+      return opt.optionId == addedId
+        && opt.projectId == projectId
+        && opt.roundId == roundId
+        && opt.active == true
+        && opt.images.size() >= 1;
+    }
+
+    function isAddedOptionValidAfter(projectId, roundId, prevIds, nextIds) {
+      let addedId = nextIds[nextIds.size() - 1];
+      return !(addedId in prevIds)
+        && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)/options/$(addedId))
+        && isAddedOptionDocValid(projectId, roundId, addedId);
+    }
+
+    // Stage 11: Atomic monotonic expansion of round.activeOptionIds & validOptionCount
+    // when Admin adds a brand-new logo option to an open round that already has responses.
+    function isValidRoundOptionExpansion(projectId, roundId, prev, next) {
+      let prevIds = safeActiveOptionIds(prev);
+      return prev.status == 'open'
+        && next.status == 'open'
+        && next.diff(prev).affectedKeys().hasOnly([
+          'activeOptionIds',
+          'validOptionCount',
+          'lastContentUpdatedAt',
+          'updatedAt'
+        ])
+        && 'activeOptionIds' in next
+        && isValidActiveOptionIdsList(next.activeOptionIds)
+        && next.activeOptionIds.size() >= 1
+        && next.activeOptionIds.hasAll(prevIds)
+        && (
+          next.activeOptionIds.size() == prevIds.size() + 1
+          || (prevIds.size() == 0 && next.activeOptionIds.size() >= 1)
+        )
+        && next.validOptionCount == next.activeOptionIds.size()
+        && 'lastContentUpdatedAt' in next
+        && next.lastContentUpdatedAt == request.time
+        && isAddedOptionValidAfter(projectId, roundId, prevIds, next.activeOptionIds);
     }
 
     function isValidTop3Rankings(r) {
@@ -1396,23 +1516,27 @@ service cloud.firestore {
                     'closedAt',
                     'publishMode',
                     'publishedAt',
+                    'lastContentUpdatedAt',
                     'approval',
                     'updatedAt'
                   ])
                 )
                 || (
                   safeHasResponses(existing())
-                  && incoming().diff(existing()).affectedKeys().hasOnly([
-                    'name',
-                    'instructions',
-                    'deadlineAt',
-                    'status',
-                    'closedAt',
-                    'publishMode',
-                    'publishedAt',
-                    'approval',
-                    'updatedAt'
-                  ])
+                  && (
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'name',
+                      'instructions',
+                      'deadlineAt',
+                      'status',
+                      'closedAt',
+                      'publishMode',
+                      'publishedAt',
+                      'approval',
+                      'updatedAt'
+                    ])
+                    || isValidRoundOptionExpansion(projectId, roundId, existing(), incoming())
+                  )
                 )
               )
               && (
@@ -1480,23 +1604,28 @@ service cloud.firestore {
             && (!('lastImageAddedAt' in incoming()) || incoming().lastImageAddedAt == null)
             && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-            && !safeHasResponses(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data);
+            && isAllowedOptionCreate(projectId, roundId, optionId, incoming());
 
           allow update: if isAdmin()
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(optionId)
-            && incoming().optionId == existing().optionId
-            && incoming().projectId == existing().projectId
-            && incoming().roundId == existing().roundId
-            && incoming().code == existing().code
-            && incoming().clonedFromOptionId == existing().clonedFromOptionId
-            && incoming().createdByUid == existing().createdByUid
-            && incoming().createdAt == existing().createdAt
-            && incoming().updatedAt == request.time
-            && isValidLogoOption(incoming(), projectId, roundId, optionId)
-            && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-            && isAllowedOptionUpdate(projectId, roundId, existing(), incoming());
+            && (
+              isValidOptionOrderUpdate(existing(), incoming())
+              || (
+                incoming().optionId == existing().optionId
+                && incoming().projectId == existing().projectId
+                && incoming().roundId == existing().roundId
+                && incoming().code == existing().code
+                && incoming().clonedFromOptionId == existing().clonedFromOptionId
+                && incoming().createdByUid == existing().createdByUid
+                && incoming().createdAt == existing().createdAt
+                && incoming().updatedAt == request.time
+                && isValidLogoOption(incoming(), projectId, roundId, optionId)
+                && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+                && isAllowedOptionUpdate(projectId, roundId, existing(), incoming())
+              )
+            );
 
           allow delete: if false;
         }

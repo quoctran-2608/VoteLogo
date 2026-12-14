@@ -177,14 +177,20 @@ export function RoundOptionsManager({
 
   const isUploadingAny = uploadQueue.some((item) => item.status === 'uploading');
   const isResponseLocked = Boolean(round.hasResponses);
+  const isRoundClosedOrCancelled =
+    round.status === 'closed' || round.status === 'cancelled';
+  const canAddNewOption =
+    project.status !== 'archived' && !isRoundClosedOrCancelled;
+  const canReorderOptions =
+    project.status !== 'archived' && !isRoundClosedOrCancelled;
   const validOptionCount = options.filter(
     (opt) => opt.active && opt.images.length >= 1
   ).length;
 
   const openCreateModal = () => {
-    if (isResponseLocked) {
+    if (!canAddNewOption) {
       setFeedbackNotice(
-        'Vòng này đã có phản hồi nên không thể thêm phương án mới. Hãy nhân bản sang vòng mới để cập nhật thiết kế.'
+        'Vòng đã đóng, đã hủy hoặc dự án đã lưu trữ nên không thể thêm phương án mới.'
       );
       return;
     }
@@ -477,6 +483,12 @@ export function RoundOptionsManager({
             : `Đã cập nhật Phương án ${editingOption.code} (${draftImages.length} ảnh).`
         );
       } else {
+        if (isResponseLocked && draftImages.length < 1) {
+          setFormError(
+            'Vòng đang mở đã có phiếu yêu cầu phương án mới phải có ít nhất 1 ảnh trước khi lưu.'
+          );
+          return;
+        }
         const res = await createLogoOptionByAdmin(
           project,
           round,
@@ -496,13 +508,20 @@ export function RoundOptionsManager({
           return;
         }
         setFeedbackNotice(
-          `Đã tạo Phương án ${res.code} (${draftImages.length} ảnh) trong ${round.name}.`
+          isResponseLocked
+            ? `Đã thêm Phương án ${res.code} (${draftImages.length} ảnh) vào ${round.name}. Phương án mới bắt đầu từ 0 phiếu và toàn bộ phiếu cũ vẫn được giữ nguyên.`
+            : `Đã tạo Phương án ${res.code} (${draftImages.length} ảnh) trong ${round.name}.`
         );
       }
       setIsModalOpen(false);
-    } catch {
+    } catch (err) {
+      console.error('[VoteLogo] Failed to save logo option:', err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const isPermDenied = rawMsg.toLowerCase().includes('permission');
       setFormError(
-        'Không thể lưu phương án lên Firestore. Vui lòng kiểm tra dữ liệu và quyền Quản trị.'
+        isPermDenied
+          ? 'Firestore từ chối quyền lưu phương án (permission-denied). Vui lòng kiểm tra trạng thái vòng, quyền Quản trị hoặc tải lại trang.'
+          : 'Không thể lưu phương án lên Firestore. Vui lòng kiểm tra kết nối mạng và thử lại.'
       );
     } finally {
       setIsSaving(false);
@@ -538,9 +557,9 @@ export function RoundOptionsManager({
 
   const handleReorderOption = async (index: number, direction: -1 | 1) => {
     if (reorderingRef.current) return;
-    if (isResponseLocked) {
+    if (!canReorderOptions) {
       const msg =
-        'Vòng này đã có phản hồi nên không thể thay đổi thứ tự phương án logo.';
+        'Vòng đã đóng, đã hủy hoặc dự án đã lưu trữ nên không thể đổi thứ tự phương án logo.';
       setFeedbackNotice(msg);
       setReorderErrorToast(msg);
       return;
@@ -567,8 +586,11 @@ export function RoundOptionsManager({
       );
     } catch (err) {
       console.error('[VoteLogo] Failed to reorder logo options:', err);
-      const msg =
-        'Không thể lưu thứ tự phương án mới lên máy chủ (có thể mạng gián đoạn hoặc vòng vừa nhận phiếu bình chọn). Vui lòng thử lại.';
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const isPermDenied = rawMsg.toLowerCase().includes('permission');
+      const msg = isPermDenied
+        ? 'Firestore từ chối lưu thứ tự mới (permission-denied). Vui lòng kiểm tra quyền Quản trị hoặc thử tải lại trang.'
+        : 'Không thể lưu thứ tự phương án mới lên máy chủ (mạng gián đoạn hoặc dữ liệu vừa thay đổi). Vui lòng thử lại.';
       setFeedbackNotice(msg);
       setReorderErrorToast(msg);
     } finally {
@@ -639,16 +661,18 @@ export function RoundOptionsManager({
             variant="primary"
             size="md"
             leftIcon={
-              isResponseLocked ? (
-                <Lock className="w-4 h-4" />
-              ) : (
+              canAddNewOption ? (
                 <Plus className="w-4 h-4" />
+              ) : (
+                <Lock className="w-4 h-4" />
               )
             }
-            disabled={project.status === 'archived' || isResponseLocked}
+            disabled={!canAddNewOption}
             onClick={openCreateModal}
           >
-            {isResponseLocked ? 'Đã khóa danh sách phương án' : 'Thêm phương án logo'}
+            {canAddNewOption
+              ? 'Thêm phương án logo'
+              : 'Vòng đã đóng / lưu trữ'}
           </Button>
         </div>
       </div>
@@ -662,14 +686,13 @@ export function RoundOptionsManager({
             <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="font-semibold">
-                Vòng này đã có phiếu bình chọn — áp dụng khóa có chọn lọc
+                Vòng này đã có phiếu bình chọn — áp dụng bảo toàn dữ liệu linh hoạt
               </p>
               <p className="text-xs text-[#495249] leading-relaxed">
-                Hệ thống khóa danh sách phương án, mã A/B/C…, ảnh đại diện và
-                các ảnh gốc đã công bố để bảo toàn phiếu bầu trước đó. Bạn vẫn
-                có thể bổ sung hình ảnh mới (biến thể, nền tối, mockup…), sắp
-                xếp thứ tự ảnh, chỉnh sửa chú thích và sửa lỗi chính tả mô tả
-                trong từng phương án hiện có.
+                Bạn vẫn có thể thêm phương án logo mới, đổi vị trí hiển thị giữa
+                các phương án, bổ sung ảnh biến thể/mockup và sửa chú thích hoặc
+                mô tả. Các phiếu bầu, góp ý cũ, mã A/B/C…, ảnh gốc đã công bố và
+                cấu hình phương thức bình chọn đều được bảo toàn nghiêm ngặt.
               </p>
             </div>
           </div>
@@ -964,7 +987,7 @@ export function RoundOptionsManager({
                           index === 0 ||
                           isBusy ||
                           isReordering ||
-                          isResponseLocked
+                          !canReorderOptions
                         }
                         onClick={() => void handleReorderOption(index, -1)}
                         aria-label={`Đưa Phương án ${option.code} lên trước`}
@@ -978,7 +1001,7 @@ export function RoundOptionsManager({
                           index === options.length - 1 ||
                           isBusy ||
                           isReordering ||
-                          isResponseLocked
+                          !canReorderOptions
                         }
                         onClick={() => void handleReorderOption(index, 1)}
                         aria-label={`Đưa Phương án ${option.code} xuống sau`}
@@ -1144,8 +1167,9 @@ export function RoundOptionsManager({
               >
                 <Lock className="w-4 h-4 text-[#8F5D14] shrink-0 mt-0.5" />
                 <span>
-                  Chỉ bổ sung hình ảnh của cùng phương án thiết kế. Những bình
-                  chọn trước đó sẽ được giữ nguyên.
+                  {editingOption
+                    ? 'Chỉ bổ sung hình ảnh của cùng phương án thiết kế. Ảnh gốc đã công bố và những bình chọn trước đó sẽ được giữ nguyên.'
+                    : 'Phương án mới cần có ít nhất 1 hình ảnh hợp lệ để hiển thị ngay trong vòng đang mở. Phương án bắt đầu từ 0 phiếu và toàn bộ phiếu cũ của thành viên vẫn được giữ nguyên.'}
                 </span>
               </div>
             )}
@@ -1281,15 +1305,18 @@ export function RoundOptionsManager({
             {draftImages.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 {draftImages.map((img, idx) => {
+                  const isEditingLockedRound = Boolean(
+                    isResponseLocked && editingOption
+                  );
                   const isLockedSavedImage = Boolean(
-                    isResponseLocked &&
+                    isEditingLockedRound &&
                       editingOption?.images.some(
                         (orig) =>
                           orig.id === img.id && orig.publicId === img.publicId
                       )
                   );
                   const isNewlyAddedInSession = Boolean(
-                    isResponseLocked && !isLockedSavedImage
+                    isEditingLockedRound && !isLockedSavedImage
                   );
 
                   return (
@@ -1314,7 +1341,7 @@ export function RoundOptionsManager({
                           aspectClassName="aspect-[4/3]"
                           paddingClassName="p-2.5"
                         />
-                        {!isResponseLocked ? (
+                        {!isEditingLockedRound ? (
                           <button
                             type="button"
                             onClick={() => handleSetDraftCover(img.id)}

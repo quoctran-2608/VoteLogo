@@ -134,6 +134,8 @@ export interface VotingRoundRecord {
   /** Result visibility mode: private (default), summary, or detailed (closed rounds only) */
   publishMode: PublishMode;
   publishedAtMs: number | null;
+  /** Server timestamp when Admin added a new option during an open round with responses */
+  lastContentUpdatedAtMs: number | null;
   /** Authority design approval decision recorded by Admin */
   approval: DesignApprovalDecision | null;
   createdByUid: string;
@@ -172,7 +174,7 @@ export interface LogoOptionRecord {
   coverPublicId: string;
   images: OptionImageAsset[];
   imageCount: number;
-  /** Unique "${id}:${publicId}" keys used by Firestore Security Rules for O(1) preservation checks */
+  /** Content-bound "${id}|${publicId}|${secureUrl}" keys used by Security Rules to prevent image replacement */
   imageKeys: string[];
   /** Server timestamp when Admin last appended supplemental image(s) after responses existed */
   lastImageAddedAtMs: number | null;
