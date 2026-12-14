@@ -65,6 +65,7 @@ import { Input, Textarea } from '../ui/Input';
 import { GallerySkeleton } from '../ui/LoadingState';
 import { Modal } from '../ui/Modal';
 import { SpecimenImage } from '../ui/SpecimenImage';
+import { FullScreenImageViewer } from '../member/FullScreenImageViewer';
 
 interface RoundOptionsManagerProps {
   project: ProjectRecord;
@@ -94,6 +95,10 @@ export function RoundOptionsManager({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
   const [busyOptionId, setBusyOptionId] = useState<string | null>(null);
+  const [viewerState, setViewerState] = useState<{
+    optionId: string;
+    imageIndex: number;
+  } | null>(null);
 
   // Cloudinary server runtime configuration status
   const [cloudinaryStatus, setCloudinaryStatus] =
@@ -782,30 +787,67 @@ export function RoundOptionsManager({
                 ].join(' ')}
               >
                 <div className="border-b border-[#E2DDD0] bg-[#F2EFE6]">
-                  <SpecimenImage
-                    src={
-                      option.coverImageUrl
-                        ? getCloudinaryThumbnailUrl(option.coverImageUrl, 640)
-                        : ''
-                    }
-                    alt={
-                      option.conceptName
-                        ? `Phương án ${option.code} — ${option.conceptName}`
-                        : `Phương án ${option.code}`
-                    }
-                    code={`Phương án ${option.code}`}
-                    aspectClassName="aspect-[4/3]"
-                  />
+                  {hasImages ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const coverIdx = Math.max(
+                          0,
+                          option.images.findIndex((img) => img.isCover)
+                        );
+                        setViewerState({
+                          optionId: option.optionId,
+                          imageIndex: coverIdx,
+                        });
+                      }}
+                      aria-label={`Xem toàn màn hình Phương án ${option.code}`}
+                      className="block w-full text-left cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55]"
+                    >
+                      <SpecimenImage
+                        src={
+                          option.coverImageUrl
+                            ? getCloudinaryThumbnailUrl(option.coverImageUrl, 640)
+                            : ''
+                        }
+                        alt={
+                          option.conceptName
+                            ? `Phương án ${option.code} — ${option.conceptName}`
+                            : `Phương án ${option.code}`
+                        }
+                        code={`Phương án ${option.code}`}
+                        aspectClassName="aspect-[4/3]"
+                      />
+                    </button>
+                  ) : (
+                    <SpecimenImage
+                      src=""
+                      alt={
+                        option.conceptName
+                          ? `Phương án ${option.code} — ${option.conceptName}`
+                          : `Phương án ${option.code}`
+                      }
+                      code={`Phương án ${option.code}`}
+                      aspectClassName="aspect-[4/3]"
+                    />
+                  )}
                 </div>
 
                 {/* Variant / Mockup Mini Strip */}
                 {option.images.length > 1 && (
                   <div className="px-4 pt-3 flex items-center gap-2 overflow-x-auto">
-                    {option.images.slice(0, 5).map((img) => (
-                      <div
+                    {option.images.slice(0, 5).map((img, imgIdx) => (
+                      <button
                         key={img.id}
+                        type="button"
+                        onClick={() =>
+                          setViewerState({
+                            optionId: option.optionId,
+                            imageIndex: imgIdx,
+                          })
+                        }
+                        aria-label={`Xem toàn màn hình ảnh ${imgIdx + 1} của Phương án ${option.code}`}
                         className={[
-                          'w-12 h-10 rounded border overflow-hidden shrink-0 bg-[#FFFFFF] flex items-center justify-center p-0.5',
+                          'w-12 h-10 rounded border overflow-hidden shrink-0 bg-[#FFFFFF] flex items-center justify-center p-0.5 cursor-zoom-in transition-colors hover:border-[#2E6B55]',
                           img.isCover
                             ? 'border-[#2E6B55]'
                             : 'border-[#E2DDD0]',
@@ -819,12 +861,21 @@ export function RoundOptionsManager({
                           decoding="async"
                           className="max-w-full max-h-full object-contain"
                         />
-                      </div>
+                      </button>
                     ))}
                     {option.images.length > 5 && (
-                      <span className="text-xs text-[#5F665D] tabular-nums shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewerState({
+                            optionId: option.optionId,
+                            imageIndex: 5,
+                          })
+                        }
+                        className="text-xs text-[#5F665D] hover:text-[#232924] tabular-nums shrink-0 cursor-pointer px-1"
+                      >
                         +{option.images.length - 5}
-                      </span>
+                      </button>
                     )}
                   </div>
                 )}
@@ -1316,6 +1367,18 @@ export function RoundOptionsManager({
           )}
         </form>
       </Modal>
+
+      <FullScreenImageViewer
+        option={
+          viewerState
+            ? options.find((o) => o.optionId === viewerState.optionId) ?? null
+            : null
+        }
+        options={options}
+        initialImageIndex={viewerState?.imageIndex ?? 0}
+        exhibitionMode
+        onClose={() => setViewerState(null)}
+      />
     </div>
   );
 }

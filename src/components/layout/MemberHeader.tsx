@@ -1,4 +1,4 @@
-import { ArrowLeft, User } from 'lucide-react';
+import { ArrowLeft, Eye, User } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
 import type { AppRoute } from '../../types';
 
@@ -8,15 +8,22 @@ interface MemberHeaderProps {
 }
 
 export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
-  const { selectedMember } = useFirebase();
+  const { selectedMember, guestExhibitionMode } = useFirebase();
+
+  const hasMemberAccess = Boolean(selectedMember) || guestExhibitionMode;
 
   const showBackToProjects =
     currentRoute.page === 'gallery' ||
     currentRoute.page === 'results' ||
-    (currentRoute.page === 'select-name' && Boolean(selectedMember));
+    (currentRoute.page === 'select-name' && hasMemberAccess);
 
   const showMemberSwitch =
     Boolean(selectedMember) && currentRoute.page !== 'select-name';
+
+  const showGuestSwitch =
+    !selectedMember &&
+    guestExhibitionMode &&
+    currentRoute.page !== 'select-name';
 
   return (
     <header className="sticky top-0 z-30 bg-[#FFFDF9]/80 backdrop-blur-md border-b border-[#E2DDD0]/80">
@@ -41,7 +48,7 @@ export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
           )}
         </div>
 
-        {/* Right: Current Member Name + Change Name */}
+        {/* Right: Current Member Name or Guest Exhibition Indicator */}
         {showMemberSwitch && selectedMember && (
           <button
             type="button"
@@ -55,6 +62,23 @@ export function MemberHeader({ currentRoute, onNavigate }: MemberHeaderProps) {
             </span>
             <span className="text-xs font-medium text-[#2E6B55] whitespace-nowrap shrink-0">
               Đổi tên
+            </span>
+          </button>
+        )}
+
+        {showGuestSwitch && (
+          <button
+            type="button"
+            onClick={() => onNavigate({ area: 'member', page: 'select-name' })}
+            aria-label="Đang xem triển lãm — Chọn tên để bình chọn"
+            className="inline-flex items-center gap-2 min-h-[44px] px-3 -mr-2 rounded-xl text-sm text-[#232924] hover:bg-[#EAF3EE]/85 transition-colors cursor-pointer max-w-[68%]"
+          >
+            <Eye className="w-4 h-4 text-[#7A541C] shrink-0" aria-hidden="true" />
+            <span className="font-medium truncate text-[#5F665D]">
+              Thưởng lãm
+            </span>
+            <span className="text-xs font-medium text-[#2E6B55] whitespace-nowrap shrink-0">
+              Chọn tên
             </span>
           </button>
         )}

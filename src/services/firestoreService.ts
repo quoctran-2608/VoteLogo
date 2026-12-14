@@ -26,6 +26,9 @@ import type {
   LogoDesignRecord,
   LogoOptionRecord,
   MemberRecord,
+  MemberRegistrationConfig,
+  MemberRequestRecord,
+  MemberRequestStatus,
   OptionImageAsset,
   ParticipationStatusRecord,
   ProjectRecord,
@@ -83,6 +86,11 @@ import {
   validateHttpsImageUrl,
   validateMemberName,
 } from '../utils/validation';
+import {
+  MEMBER_REQUEST_COOLDOWN_SECONDS,
+  MEMBER_REQUEST_MAX_ATTEMPTS,
+  validateMemberRequestName,
+} from '../utils/memberSearch';
 
 export const INITIAL_PRESET_MEMBERS: ReadonlyArray<{
   memberId: string;
@@ -897,6 +905,494 @@ export async function reorderMembersByAdmin(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, 'members');
+  }
+}
+
+/* ============================================================================
+ * MEMBER REGISTRATION CONFIG & JOIN REQUESTS (Anti-Spam + Atomic Admin Approval)
+ * ========================================================================== */
+
+function mapMemberRegistrationConfigDoc(
+  data?: Record<string, unknown>
+): MemberRegistrationConfig {
+  if (!data) {
+    return {
+      allowNewRequests: true,
+      cooldownSeconds: MEMBER_REQUEST_COOLDOWN_SECONDS,
+      updatedByUid: '',
+      updatedAtMs: null,
+    };
+  }
+  return {
+    allowNewRequests:
+      typeof data.allowNewRequests === 'boolean' ? data.allowNewRequests : true,
+    cooldownSeconds:
+      typeof data.cooldownSeconds === 'number' &&
+      Number.isFinite(data.cooldownSeconds)
+        ? data.cooldownSeconds
+        : MEMBER_REQUEST_COOLDOWN_SECONDS,
+    updatedByUid:
+      typeof data.updatedByUid === 'string' ? data.updatedByUid : '',
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+function mapMemberRequestDoc(
+  id: string,
+  data: Record<string, unknown>
+): MemberRequestRecord {
+  const rawStatus = data.status;
+  const status: MemberRequestStatus =
+    rawStatus === 'approved' || rawStatus === 'rejected'
+      ? rawStatus
+      : 'pending';
+
+  return {
+    requestId: typeof data.requestId === 'string' ? data.requestId : id,
+    requesterUid:
+      typeof data.requesterUid === 'string' ? data.requesterUid : id,
+    requestedName:
+      typeof data.requestedName === 'string' ? data.requestedName : '',
+    normalizedName:
+      typeof data.normalizedName === 'string' ? data.normalizedName : '',
+    foldedName: typeof data.foldedName === 'string' ? data.foldedName : '',
+    status,
+    attemptCount:
+      typeof data.attemptCount === 'number' && Number.isFinite(data.attemptCount)
+        ? data.attemptCount
+        : 1,
+    approvedMemberId:
+      typeof data.approvedMemberId === 'string' ? data.approvedMemberId : '',
+    reviewedByUid:
+      typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
+    reviewedAtMs: timestampToMs(data.reviewedAt),
+    createdAtMs: timestampToMs(data.createdAt),
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+function sortMemberRequests(
+  items: MemberRequestRecord[]
+): MemberRequestRecord[] {
+  const rank = (status: MemberRequestStatus): number =>
+    status === 'pending' ? 0 : status === 'approved' ? 1 : 2;
+  return [...items].sort((a, b) => {
+    const rDiff = rank(a.status) - rank(b.status);
+    if (rDiff !== 0) return rDiff;
+    return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+  });
+}
+
+export function subscribeMemberRegistrationConfig(
+  onData: (config: MemberRegistrationConfig) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const ref = doc(db, 'appConfig', 'member_registration');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onData(
+        snap.exists()
+          ? mapMemberRegistrationConfigDoc(
+              snap.data() as Record<string, unknown>
+            )
+          : mapMemberRegistrationConfigDoc()
+      );
+    },
+    (error) => {
+      try {
+        handleFirestoreError(
+          error,
+          OperationType.GET,
+          'appConfig/member_registration'
+        );
+      } catch (wrapped) {
+        onError?.(
+          wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+        );
+      }
+    }
+  );
+}
+
+export async function updateMemberRegistrationConfigByAdmin(
+  allowNewRequests: boolean,
+  adminUid: string
+): Promise<void> {
+  const ref = doc(db, 'appConfig', 'member_registration');
+  try {
+    await setDoc(ref, {
+      allowNewRequests: Boolean(allowNewRequests),
+      cooldownSeconds: MEMBER_REQUEST_COOLDOWN_SECONDS,
+      updatedByUid: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'appConfig/member_registration'
+    );
+  }
+}
+
+export function subscribeOwnMemberRequest(
+  uid: string,
+  onData: (request: MemberRequestRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const ref = doc(db, 'memberRequests', uid);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapMemberRequestDoc(snap.id, snap.data() as Record<string, unknown>));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `memberRequests/${uid}`);
+      } catch (wrapped) {
+        onError?.(
+          wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+        );
+      }
+    }
+  );
+}
+
+export function subscribeAllMemberRequestsForAdmin(
+  onData: (requests: MemberRequestRecord[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'memberRequests'), limit(100));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) =>
+        mapMemberRequestDoc(d.id, d.data() as Record<string, unknown>)
+      );
+      onData(sortMemberRequests(items));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'memberRequests');
+      } catch (wrapped) {
+        onError?.(
+          wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+        );
+      }
+    }
+  );
+}
+
+export type SubmitMemberRequestResult =
+  | { status: 'submitted'; request: MemberRequestRecord }
+  | { status: 'invalid'; error: string }
+  | { status: 'already_pending'; error: string }
+  | { status: 'already_approved'; error: string }
+  | { status: 'closed'; error: string }
+  | { status: 'cooldown'; retryAfterSeconds: number; error: string }
+  | { status: 'limit_reached'; error: string };
+
+/**
+ * Submits a new member addition request keyed strictly by the caller's Firebase UID
+ * so each UID can hold at most one pending request. Enforces validation, cooldown,
+ * attempt cap, and registration open/closed state both client-side and in Firestore Rules.
+ */
+export async function submitMemberNameRequest(
+  rawDisplayName: string,
+  uid: string,
+  existingRequest: MemberRequestRecord | null,
+  registrationOpen: boolean
+): Promise<SubmitMemberRequestResult> {
+  if (!registrationOpen) {
+    return {
+      status: 'closed',
+      error:
+        'Quản trị viên hiện tạm khóa nhận yêu cầu thêm tên mới. Bạn vẫn có thể chọn tên có sẵn hoặc xem triển lãm.',
+    };
+  }
+
+  const validation = validateMemberRequestName(rawDisplayName);
+  if (!validation.valid) {
+    return {
+      status: 'invalid',
+      error: validation.error ?? 'Tên không hợp lệ.',
+    };
+  }
+
+  if (existingRequest?.status === 'pending') {
+    return {
+      status: 'already_pending',
+      error: `Bạn đã có yêu cầu thêm tên “${existingRequest.requestedName}” đang chờ duyệt.`,
+    };
+  }
+
+  if (existingRequest?.status === 'approved') {
+    return {
+      status: 'already_approved',
+      error: `Yêu cầu trước của bạn (“${existingRequest.requestedName}”) đã được duyệt. Vui lòng chọn tên trong danh sách.`,
+    };
+  }
+
+  if (existingRequest?.status === 'rejected') {
+    if (existingRequest.attemptCount >= MEMBER_REQUEST_MAX_ATTEMPTS) {
+      return {
+        status: 'limit_reached',
+        error:
+          'Bạn đã gửi tối đa số lần yêu cầu cho phép trên phiên này. Vui lòng liên hệ Quản trị viên để được hỗ trợ.',
+      };
+    }
+
+    if (existingRequest.updatedAtMs) {
+      const elapsedSec = Math.floor(
+        (Date.now() - existingRequest.updatedAtMs) / 1000
+      );
+      if (elapsedSec < MEMBER_REQUEST_COOLDOWN_SECONDS) {
+        const remaining = Math.max(
+          1,
+          MEMBER_REQUEST_COOLDOWN_SECONDS - elapsedSec
+        );
+        return {
+          status: 'cooldown',
+          retryAfterSeconds: remaining,
+          error: `Vui lòng đợi khoảng ${remaining} giây trước khi gửi lại yêu cầu.`,
+        };
+      }
+    }
+  }
+
+  const requestRef = doc(db, 'memberRequests', uid);
+  const nowTs = serverTimestamp();
+
+  try {
+    if (!existingRequest) {
+      await setDoc(requestRef, {
+        requestId: uid,
+        requesterUid: uid,
+        requestedName: validation.displayName,
+        normalizedName: validation.normalizedName,
+        foldedName: validation.foldedName,
+        status: 'pending',
+        attemptCount: 1,
+        approvedMemberId: '',
+        reviewedByUid: '',
+        reviewedAt: null,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      });
+
+      return {
+        status: 'submitted',
+        request: {
+          requestId: uid,
+          requesterUid: uid,
+          requestedName: validation.displayName,
+          normalizedName: validation.normalizedName,
+          foldedName: validation.foldedName,
+          status: 'pending',
+          attemptCount: 1,
+          approvedMemberId: '',
+          reviewedByUid: '',
+          reviewedAtMs: null,
+          createdAtMs: Date.now(),
+          updatedAtMs: Date.now(),
+        },
+      };
+    }
+
+    const nextAttempt = existingRequest.attemptCount + 1;
+    await updateDoc(requestRef, {
+      requestedName: validation.displayName,
+      normalizedName: validation.normalizedName,
+      foldedName: validation.foldedName,
+      status: 'pending',
+      attemptCount: nextAttempt,
+      approvedMemberId: '',
+      reviewedByUid: '',
+      reviewedAt: null,
+      updatedAt: nowTs,
+    });
+
+    return {
+      status: 'submitted',
+      request: {
+        ...existingRequest,
+        requestedName: validation.displayName,
+        normalizedName: validation.normalizedName,
+        foldedName: validation.foldedName,
+        status: 'pending',
+        attemptCount: nextAttempt,
+        approvedMemberId: '',
+        reviewedByUid: '',
+        reviewedAtMs: null,
+        updatedAtMs: Date.now(),
+      },
+    };
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code: unknown }).code)
+        : '';
+    if (code === 'permission-denied') {
+      return {
+        status: 'cooldown',
+        retryAfterSeconds: MEMBER_REQUEST_COOLDOWN_SECONDS,
+        error:
+          'Máy chủ chưa chấp nhận yêu cầu (có thể Quản trị viên vừa tạm khóa đăng ký mới, bạn đang có yêu cầu chờ duyệt, hoặc cần đợi đủ 60 giây trước khi gửi lại).',
+      };
+    }
+    handleFirestoreError(
+      error,
+      existingRequest ? OperationType.UPDATE : OperationType.CREATE,
+      `memberRequests/${uid}`
+    );
+  }
+}
+
+export type ApproveMemberRequestResult =
+  | { status: 'approved'; member: MemberRecord }
+  | { status: 'already_processed'; currentStatus: MemberRequestStatus }
+  | { status: 'not_found' };
+
+/**
+ * Atomically approves a pending member request using a Firestore Transaction:
+ * - Verifies request is still `pending` inside the transaction
+ * - Uses deterministic `mem_req_{uid}_{attempt}` ID so repeated clicks or concurrent Admins
+ *   can NEVER create duplicate official members for the same request
+ * - Creates `/members/{memberId}` and updates `/memberRequests/{requestUid}` together
+ */
+export async function approveMemberRequestAtomically(
+  requestUid: string,
+  adminUid: string,
+  nextSortOrder: number
+): Promise<ApproveMemberRequestResult> {
+  const reqRef = doc(db, 'memberRequests', requestUid);
+  const safeSortOrder = Math.max(
+    1,
+    Math.min(10000, Math.round(nextSortOrder))
+  );
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) {
+        return { status: 'not_found' as const };
+      }
+
+      const reqData = mapMemberRequestDoc(
+        reqSnap.id,
+        reqSnap.data() as Record<string, unknown>
+      );
+      if (reqData.status !== 'pending') {
+        return {
+          status: 'already_processed' as const,
+          currentStatus: reqData.status,
+        };
+      }
+
+      const sanitizedUidPart = requestUid
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 32);
+      const memberId = `mem_req_${sanitizedUidPart}_${reqData.attemptCount}`.slice(
+        0,
+        64
+      );
+      const memberRef = doc(db, 'members', memberId);
+      const existingMemberSnap = await tx.get(memberRef);
+      if (existingMemberSnap.exists()) {
+        return {
+          status: 'already_processed' as const,
+          currentStatus: 'approved' as const,
+        };
+      }
+
+      const now = serverTimestamp();
+
+      tx.set(memberRef, {
+        memberId,
+        displayName: reqData.requestedName,
+        normalizedName: reqData.normalizedName,
+        isPreset: false,
+        sortOrder: safeSortOrder,
+        active: true,
+        createdByUid: adminUid,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      tx.update(reqRef, {
+        status: 'approved',
+        approvedMemberId: memberId,
+        reviewedByUid: adminUid,
+        reviewedAt: now,
+        updatedAt: now,
+      });
+
+      return {
+        status: 'approved' as const,
+        member: {
+          memberId,
+          displayName: reqData.requestedName,
+          normalizedName: reqData.normalizedName,
+          isPreset: false,
+          sortOrder: safeSortOrder,
+          active: true,
+          createdByUid: adminUid,
+          createdAtMs: Date.now(),
+          updatedAtMs: Date.now(),
+        },
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `memberRequests/${requestUid}`
+    );
+  }
+}
+
+export async function rejectMemberRequestByAdmin(
+  requestUid: string,
+  adminUid: string
+): Promise<'rejected' | 'already_processed' | 'not_found'> {
+  const reqRef = doc(db, 'memberRequests', requestUid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) {
+        return 'not_found';
+      }
+      const reqData = mapMemberRequestDoc(
+        reqSnap.id,
+        reqSnap.data() as Record<string, unknown>
+      );
+      if (reqData.status !== 'pending') {
+        return 'already_processed';
+      }
+
+      const now = serverTimestamp();
+      tx.update(reqRef, {
+        status: 'rejected',
+        approvedMemberId: '',
+        reviewedByUid: adminUid,
+        reviewedAt: now,
+        updatedAt: now,
+      });
+
+      return 'rejected';
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `memberRequests/${requestUid}`
+    );
   }
 }
 

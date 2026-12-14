@@ -20,20 +20,44 @@ import {
   checkAdminAuthorization,
   ensureInitialDataSeeded,
   subscribeActiveMembers,
+  subscribeMemberRegistrationConfig,
+  subscribeOwnMemberRequest,
   subscribePublishedProjects,
 } from '../services/firestoreService';
-import type { AdminRecord, MemberRecord, ProjectRecord } from '../types';
+import type {
+  AdminRecord,
+  MemberRecord,
+  MemberRegistrationConfig,
+  MemberRequestRecord,
+  ProjectRecord,
+} from '../types';
+import { MEMBER_REQUEST_COOLDOWN_SECONDS } from '../utils/memberSearch';
 
-const SAVED_MEMBER_STORAGE_KEY = 'drv_selected_member_v1';
+// Active confirmed member for the current tab/session (never auto-selects on fresh visit)
+const SESSION_MEMBER_STORAGE_KEY = 'drv_active_session_member_v1';
+// Recent device member suggestion (only displayed for explicit user confirmation)
+const RECENT_MEMBER_STORAGE_KEY = 'drv_selected_member_v1';
+// Guest exhibition browsing state for the current session
+const GUEST_EXHIBITION_STORAGE_KEY = 'drv_guest_exhibition_v1';
 
 interface StoredMemberRef {
   memberId: string;
   displayName: string;
 }
 
-function readStoredMember(): StoredMemberRef | null {
+const DEFAULT_REGISTRATION_CONFIG: MemberRegistrationConfig = {
+  allowNewRequests: true,
+  cooldownSeconds: MEMBER_REQUEST_COOLDOWN_SECONDS,
+  updatedByUid: '',
+  updatedAtMs: null,
+};
+
+function readMemberRefFromStorage(
+  storage: Storage,
+  key: string
+): StoredMemberRef | null {
   try {
-    const raw = window.localStorage.getItem(SAVED_MEMBER_STORAGE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredMemberRef>;
     if (
@@ -49,13 +73,17 @@ function readStoredMember(): StoredMemberRef | null {
   }
 }
 
-function writeStoredMember(member: MemberRecord | null): void {
+function writeMemberRefToStorage(
+  storage: Storage,
+  key: string,
+  member: MemberRecord | null
+): void {
   try {
     if (!member) {
-      window.localStorage.removeItem(SAVED_MEMBER_STORAGE_KEY);
+      storage.removeItem(key);
     } else {
-      window.localStorage.setItem(
-        SAVED_MEMBER_STORAGE_KEY,
+      storage.setItem(
+        key,
         JSON.stringify({
           memberId: member.memberId,
           displayName: member.displayName,
@@ -64,6 +92,26 @@ function writeStoredMember(member: MemberRecord | null): void {
     }
   } catch {
     // Ignore storage unavailability in restricted browser contexts
+  }
+}
+
+function readGuestExhibitionSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(GUEST_EXHIBITION_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeGuestExhibitionSession(enabled: boolean): void {
+  try {
+    if (enabled) {
+      window.sessionStorage.setItem(GUEST_EXHIBITION_STORAGE_KEY, '1');
+    } else {
+      window.sessionStorage.removeItem(GUEST_EXHIBITION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage unavailability
   }
 }
 
@@ -81,10 +129,17 @@ interface FirebaseContextValue {
   projects: ProjectRecord[];
   projectsLoading: boolean;
 
-  // Selected participant (remembered in localStorage by fixed memberId)
+  // Active confirmed participant for current session + recent device hint
   selectedMember: MemberRecord | null;
+  recentMember: MemberRecord | null;
+  guestExhibitionMode: boolean;
   selectMember: (member: MemberRecord) => void;
   clearSelectedMember: () => void;
+  enterGuestExhibitionMode: () => void;
+
+  // Own member join-request status & global registration toggle
+  ownMemberRequest: MemberRequestRecord | null;
+  memberRegistrationConfig: MemberRegistrationConfig;
 
   // Admin Google Auth & pre-authorized UID verification
   adminCheckLoading: boolean;
@@ -113,8 +168,32 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
 
-  const [storedMemberRef, setStoredMemberRef] =
-    useState<StoredMemberRef | null>(() => readStoredMember());
+  const [sessionMemberRef, setSessionMemberRef] =
+    useState<StoredMemberRef | null>(() =>
+      typeof window !== 'undefined'
+        ? readMemberRefFromStorage(
+            window.sessionStorage,
+            SESSION_MEMBER_STORAGE_KEY
+          )
+        : null
+    );
+  const [recentMemberRef, setRecentMemberRef] =
+    useState<StoredMemberRef | null>(() =>
+      typeof window !== 'undefined'
+        ? readMemberRefFromStorage(
+            window.localStorage,
+            RECENT_MEMBER_STORAGE_KEY
+          )
+        : null
+    );
+  const [guestExhibitionMode, setGuestExhibitionMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? readGuestExhibitionSession() : false
+  );
+
+  const [ownMemberRequest, setOwnMemberRequest] =
+    useState<MemberRequestRecord | null>(null);
+  const [memberRegistrationConfig, setMemberRegistrationConfig] =
+    useState<MemberRegistrationConfig>(DEFAULT_REGISTRATION_CONFIG);
 
   const [adminCheckLoading, setAdminCheckLoading] = useState(false);
   const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
@@ -248,7 +327,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, user]);
 
-  // 4. Live Firestore subscriptions (members & published projects)
+  // 4. Live Firestore subscriptions (members, published projects, own request, registration toggle)
   useEffect(() => {
     if (!authReady || !user || !bootstrapReady) return;
 
@@ -275,24 +354,37 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       }
     );
 
+    const unsubConfig = subscribeMemberRegistrationConfig(
+      (config) => setMemberRegistrationConfig(config),
+      () => setMemberRegistrationConfig(DEFAULT_REGISTRATION_CONFIG)
+    );
+
+    const unsubOwnRequest = subscribeOwnMemberRequest(
+      user.uid,
+      (req) => setOwnMemberRequest(req),
+      () => setOwnMemberRequest(null)
+    );
+
     return () => {
       unsubMembers();
       unsubProjects();
+      unsubConfig();
+      unsubOwnRequest();
     };
   }, [authReady, user, bootstrapReady]);
 
   // Resolve selectedMember from live Firestore list using fixed memberId
   const selectedMember = useMemo<MemberRecord | null>(() => {
-    if (!storedMemberRef) return null;
+    if (!sessionMemberRef) return null;
     const liveMatch = members.find(
-      (m) => m.memberId === storedMemberRef.memberId
+      (m) => m.memberId === sessionMemberRef.memberId
     );
     if (liveMatch) return liveMatch;
     if (membersLoading) {
       return {
-        memberId: storedMemberRef.memberId,
-        displayName: storedMemberRef.displayName,
-        normalizedName: storedMemberRef.displayName.toLowerCase(),
+        memberId: sessionMemberRef.memberId,
+        displayName: sessionMemberRef.displayName,
+        normalizedName: sessionMemberRef.displayName.toLowerCase(),
         isPreset: false,
         sortOrder: null,
         active: true,
@@ -302,39 +394,110 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       };
     }
     return null;
-  }, [storedMemberRef, members, membersLoading]);
+  }, [sessionMemberRef, members, membersLoading]);
 
-  // Keep stored displayName synced if Admin renamed the member while keeping memberId fixed
+  // Resolve recent device suggestion (never auto-selected; only shown for explicit confirmation)
+  const recentMember = useMemo<MemberRecord | null>(() => {
+    if (!recentMemberRef || membersLoading) return null;
+    return (
+      members.find((m) => m.memberId === recentMemberRef.memberId) ?? null
+    );
+  }, [recentMemberRef, members, membersLoading]);
+
+  // Keep stored displayName synced if Admin renamed or hid the member
   useEffect(() => {
-    if (!membersLoading && storedMemberRef) {
+    if (!membersLoading && sessionMemberRef) {
       const liveMatch = members.find(
-        (m) => m.memberId === storedMemberRef.memberId
+        (m) => m.memberId === sessionMemberRef.memberId
       );
       if (!liveMatch) {
-        setStoredMemberRef(null);
-        writeStoredMember(null);
-      } else if (liveMatch.displayName !== storedMemberRef.displayName) {
+        setSessionMemberRef(null);
+        writeMemberRefToStorage(
+          window.sessionStorage,
+          SESSION_MEMBER_STORAGE_KEY,
+          null
+        );
+      } else if (liveMatch.displayName !== sessionMemberRef.displayName) {
         const updated = {
           memberId: liveMatch.memberId,
           displayName: liveMatch.displayName,
         };
-        setStoredMemberRef(updated);
-        writeStoredMember(liveMatch);
+        setSessionMemberRef(updated);
+        writeMemberRefToStorage(
+          window.sessionStorage,
+          SESSION_MEMBER_STORAGE_KEY,
+          liveMatch
+        );
       }
     }
-  }, [members, membersLoading, storedMemberRef]);
+  }, [members, membersLoading, sessionMemberRef]);
+
+  useEffect(() => {
+    if (!membersLoading && recentMemberRef) {
+      const liveMatch = members.find(
+        (m) => m.memberId === recentMemberRef.memberId
+      );
+      if (!liveMatch) {
+        setRecentMemberRef(null);
+        writeMemberRefToStorage(
+          window.localStorage,
+          RECENT_MEMBER_STORAGE_KEY,
+          null
+        );
+      } else if (liveMatch.displayName !== recentMemberRef.displayName) {
+        const updated = {
+          memberId: liveMatch.memberId,
+          displayName: liveMatch.displayName,
+        };
+        setRecentMemberRef(updated);
+        writeMemberRefToStorage(
+          window.localStorage,
+          RECENT_MEMBER_STORAGE_KEY,
+          liveMatch
+        );
+      }
+    }
+  }, [members, membersLoading, recentMemberRef]);
 
   const selectMember = useCallback((member: MemberRecord) => {
-    setStoredMemberRef({
+    const ref: StoredMemberRef = {
       memberId: member.memberId,
       displayName: member.displayName,
-    });
-    writeStoredMember(member);
+    };
+    setSessionMemberRef(ref);
+    setRecentMemberRef(ref);
+    setGuestExhibitionMode(false);
+    writeMemberRefToStorage(
+      window.sessionStorage,
+      SESSION_MEMBER_STORAGE_KEY,
+      member
+    );
+    writeMemberRefToStorage(
+      window.localStorage,
+      RECENT_MEMBER_STORAGE_KEY,
+      member
+    );
+    writeGuestExhibitionSession(false);
   }, []);
 
   const clearSelectedMember = useCallback(() => {
-    setStoredMemberRef(null);
-    writeStoredMember(null);
+    setSessionMemberRef(null);
+    writeMemberRefToStorage(
+      window.sessionStorage,
+      SESSION_MEMBER_STORAGE_KEY,
+      null
+    );
+  }, []);
+
+  const enterGuestExhibitionMode = useCallback(() => {
+    setSessionMemberRef(null);
+    setGuestExhibitionMode(true);
+    writeMemberRefToStorage(
+      window.sessionStorage,
+      SESSION_MEMBER_STORAGE_KEY,
+      null
+    );
+    writeGuestExhibitionSession(true);
   }, []);
 
   const signInAdminWithGoogle = useCallback(async () => {
@@ -392,8 +555,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       projects,
       projectsLoading,
       selectedMember,
+      recentMember,
+      guestExhibitionMode,
       selectMember,
       clearSelectedMember,
+      enterGuestExhibitionMode,
+      ownMemberRequest,
+      memberRegistrationConfig,
       adminCheckLoading,
       isAuthorizedAdmin,
       adminRecord,
@@ -415,8 +583,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       projects,
       projectsLoading,
       selectedMember,
+      recentMember,
+      guestExhibitionMode,
       selectMember,
       clearSelectedMember,
+      enterGuestExhibitionMode,
+      ownMemberRequest,
+      memberRegistrationConfig,
       adminCheckLoading,
       isAuthorizedAdmin,
       adminRecord,

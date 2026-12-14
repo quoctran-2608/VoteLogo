@@ -8,10 +8,8 @@ import {
   Layers,
   Lock,
   RefreshCw,
-  X,
 } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
-import { getOptimizedCloudinaryUrl } from '../../services/cloudinaryService';
 import {
   fetchProjectRoundsForAdmin,
   fetchRoundAnalyticsSnapshotForAdmin,
@@ -37,12 +35,12 @@ import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Select } from '../../components/ui/Input';
 import { LoadingSpinner, TableSkeleton } from '../../components/ui/LoadingState';
-import { SpecimenImage } from '../../components/ui/SpecimenImage';
 import { ResultsBarChart } from '../../components/admin/ResultsBarChart';
 import { VotingMatrixTable } from '../../components/admin/VotingMatrixTable';
 import { FeedbackDirectory } from '../../components/admin/FeedbackDirectory';
 import { AdminPublishApprovalExportPanel } from '../../components/admin/AdminPublishApprovalExportPanel';
 import { ApprovalDecisionBanner } from '../../components/shared/ApprovalDecisionBanner';
+import { FullScreenImageViewer } from '../../components/member/FullScreenImageViewer';
 
 interface AdminResultsFeedbackPageProps {
   projects: ProjectRecord[];
@@ -590,107 +588,14 @@ export function AdminResultsFeedbackPage({
         </>
       )}
 
-      {/* Clean Option Preview Modal when Admin clicks a logo thumbnail in the chart */}
-      {previewOption && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="option-preview-modal-title"
-          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
-          onClick={() => setPreviewOption(null)}
-        >
-          <div
-            className="w-full max-w-2xl bg-[#FFFFFF] border border-[#E2DDD0] rounded-xl overflow-hidden max-h-[90vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-[#E2DDD0] flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h3
-                  id="option-preview-modal-title"
-                  className="text-base font-semibold text-[#232924] truncate"
-                >
-                  Phương án {previewOption.code}
-                  {previewOption.conceptName
-                    ? ` — ${previewOption.conceptName}`
-                    : ''}
-                </h3>
-                {previewOption.images.length > 0 && (
-                  <div className="text-xs text-[#5F665D] tabular-nums">
-                    Ảnh {previewImageIdx + 1}/{previewOption.images.length}
-                    {previewOption.images[previewImageIdx]?.caption
-                      ? ` · ${previewOption.images[previewImageIdx].caption}`
-                      : ''}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewOption(null)}
-                aria-label="Đóng xem trước"
-                className="p-1.5 text-[#5F665D] hover:text-[#232924] rounded-lg cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-4">
-              <div className="rounded-lg overflow-hidden border border-[#E2DDD0]">
-                <SpecimenImage
-                  src={
-                    previewOption.images[previewImageIdx]?.secureUrl
-                      ? getOptimizedCloudinaryUrl(
-                          previewOption.images[previewImageIdx].secureUrl,
-                          1200
-                        )
-                      : previewOption.coverImageUrl
-                        ? getOptimizedCloudinaryUrl(
-                            previewOption.coverImageUrl,
-                            1200
-                          )
-                        : ''
-                  }
-                  alt={`Phương án ${previewOption.code}`}
-                  code={previewOption.code}
-                  aspectClassName="aspect-[4/3]"
-                />
-              </div>
-
-              {previewOption.images.length > 1 && (
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {previewOption.images.map((img, idx) => (
-                    <button
-                      key={img.id}
-                      type="button"
-                      onClick={() => setPreviewImageIdx(idx)}
-                      className={[
-                        'w-16 rounded-md overflow-hidden border shrink-0 cursor-pointer transition-colors',
-                        idx === previewImageIdx
-                          ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]'
-                          : 'border-[#E2DDD0] opacity-75 hover:opacity-100',
-                      ].join(' ')}
-                      aria-label={`Xem ảnh ${idx + 1}`}
-                    >
-                      <SpecimenImage
-                        src={getOptimizedCloudinaryUrl(img.secureUrl, 160)}
-                        alt={img.caption || `Ảnh ${idx + 1}`}
-                        code={`${previewOption.code}-${idx + 1}`}
-                        aspectClassName="aspect-[4/3]"
-                        paddingClassName="p-1"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {previewOption.description && (
-                <p className="text-sm text-[#5F665D] leading-relaxed whitespace-pre-wrap">
-                  {previewOption.description}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Shared Immersive Art Viewer when Admin clicks a logo thumbnail in the results chart */}
+      <FullScreenImageViewer
+        option={previewOption}
+        options={snapshot?.options}
+        initialImageIndex={previewImageIdx}
+        exhibitionMode
+        onClose={() => setPreviewOption(null)}
+      />
     </div>
   );
 }

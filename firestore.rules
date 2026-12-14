@@ -1001,6 +1001,101 @@ service cloud.firestore {
         && data.seededAt == request.time;
     }
 
+    function isValidMemberRegistrationConfig(data) {
+      return data.keys().hasAll([
+          'allowNewRequests',
+          'cooldownSeconds',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'allowNewRequests',
+          'cooldownSeconds',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.allowNewRequests is bool
+        && data.cooldownSeconds is number
+        && data.cooldownSeconds >= 10
+        && data.cooldownSeconds <= 86400
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByUid.size() >= 1
+        && data.updatedByUid.size() <= 128
+        && data.updatedByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isMemberRegistrationOpen() {
+      return !exists(/databases/$(database)/documents/appConfig/member_registration)
+        || get(/databases/$(database)/documents/appConfig/member_registration).data.allowNewRequests == true;
+    }
+
+    function isValidMemberRequestName(name) {
+      return name is string
+        && name.size() >= 2
+        && name.size() <= 50
+        && !name.matches('(?i).*(https?://|www\\.|mailto:|@).*')
+        && !name.matches('.*[\\x00-\\x1f\\x7f<>].*')
+        && !name.matches('^\\s.*|.*\\s$');
+    }
+
+    function isValidMemberRequest(data, requestUid) {
+      return data.keys().hasAll([
+          'requestId',
+          'requesterUid',
+          'requestedName',
+          'normalizedName',
+          'foldedName',
+          'status',
+          'attemptCount',
+          'approvedMemberId',
+          'reviewedByUid',
+          'reviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requestId',
+          'requesterUid',
+          'requestedName',
+          'normalizedName',
+          'foldedName',
+          'status',
+          'attemptCount',
+          'approvedMemberId',
+          'reviewedByUid',
+          'reviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.requestId)
+        && data.requestId == requestUid
+        && isValidId(data.requesterUid)
+        && data.requesterUid == requestUid
+        && isValidMemberRequestName(data.requestedName)
+        && data.normalizedName is string
+        && data.normalizedName.size() >= 2
+        && data.normalizedName.size() <= 50
+        && data.foldedName is string
+        && data.foldedName.size() >= 2
+        && data.foldedName.size() <= 50
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.attemptCount is number
+        && data.attemptCount >= 1
+        && data.attemptCount <= 5
+        && data.approvedMemberId is string
+        && data.approvedMemberId.size() <= 64
+        && (data.approvedMemberId == '' || isValidId(data.approvedMemberId))
+        && data.reviewedByUid is string
+        && data.reviewedByUid.size() <= 128
+        && (data.reviewedByUid == '' || isValidId(data.reviewedByUid))
+        && (data.reviewedAt == null || data.reviewedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Pillar 7 Atomicity Guarantee:
     // Verifies that project.openRoundId strictly matches the single open round in /rounds/{roundId}
     function isProjectOpenRoundPointerConsistent(projectId) {
@@ -1053,11 +1148,10 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            incoming().active == true
-            && (
-              incoming().isPreset == false
-              || (incoming().isPreset == true && isAllowedPresetMemberId(memberId))
-            )
+            !exists(/databases/$(database)/documents/appConfig/bootstrap_v1)
+            && incoming().active == true
+            && incoming().isPreset == true
+            && isAllowedPresetMemberId(memberId)
           )
         );
 
@@ -1508,14 +1602,122 @@ service cloud.firestore {
       }
     }
 
+    // --- Collection: /memberRequests/{requestUid} ---
+    // Keyed strictly by requester Firebase Auth UID so each UID has at most 1 active request.
+    // Requesters can never read others' requests, never self-approve, and face a 60s server cooldown
+    // plus Admin registration toggle enforcement at the database layer.
+    match /memberRequests/{requestUid} {
+      allow get: if isSignedIn()
+        && isValidId(requestUid)
+        && (request.auth.uid == requestUid || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(requestUid)
+        && requestUid == request.auth.uid
+        && isValidMemberRequest(incoming(), requestUid)
+        && incoming().status == 'pending'
+        && incoming().attemptCount == 1
+        && incoming().approvedMemberId == ''
+        && incoming().reviewedByUid == ''
+        && incoming().reviewedAt == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isMemberRegistrationOpen();
+
+      allow update: if isSignedIn()
+        && isValidId(requestUid)
+        && isValidMemberRequest(incoming(), requestUid)
+        && incoming().requestId == existing().requestId
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Branch 1: Admin approves or rejects a pending request (atomic member create on approve)
+          (
+            isAdmin()
+            && existing().status == 'pending'
+            && incoming().status in ['approved', 'rejected']
+            && incoming().requestedName == existing().requestedName
+            && incoming().normalizedName == existing().normalizedName
+            && incoming().foldedName == existing().foldedName
+            && incoming().attemptCount == existing().attemptCount
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().reviewedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'approvedMemberId',
+              'reviewedByUid',
+              'reviewedAt',
+              'updatedAt'
+            ])
+            && (
+              (
+                incoming().status == 'approved'
+                && isValidId(incoming().approvedMemberId)
+                && existsAfter(/databases/$(database)/documents/members/$(incoming().approvedMemberId))
+              )
+              || (
+                incoming().status == 'rejected'
+                && incoming().approvedMemberId == ''
+              )
+            )
+          )
+          // Branch 2: Requester resubmits ONLY after rejection, with 60s server cooldown & max 5 attempts
+          || (
+            request.auth.uid == requestUid
+            && existing().status == 'rejected'
+            && incoming().status == 'pending'
+            && incoming().attemptCount == existing().attemptCount + 1
+            && incoming().attemptCount <= 5
+            && incoming().approvedMemberId == ''
+            && incoming().reviewedByUid == ''
+            && incoming().reviewedAt == null
+            && request.time >= existing().updatedAt + duration.value(60, 's')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'requestedName',
+              'normalizedName',
+              'foldedName',
+              'status',
+              'attemptCount',
+              'approvedMemberId',
+              'reviewedByUid',
+              'reviewedAt',
+              'updatedAt'
+            ])
+            && isMemberRegistrationOpen()
+          )
+        );
+
+      allow delete: if false;
+    }
+
     // --- Collection: /appConfig/{configId} ---
     match /appConfig/{configId} {
-      allow get: if isSignedIn() && configId == 'bootstrap_v1';
+      allow get: if isSignedIn()
+        && configId in ['bootstrap_v1', 'member_registration'];
       allow list: if isAdmin();
       allow create: if isSignedIn()
-        && configId == 'bootstrap_v1'
-        && isValidBootstrapConfig(incoming());
-      allow update, delete: if false;
+        && (
+          (configId == 'bootstrap_v1' && isValidBootstrapConfig(incoming()))
+          || (
+            configId == 'member_registration'
+            && isValidMemberRegistrationConfig(incoming())
+            && isAdmin()
+          )
+        );
+      allow update: if isSignedIn()
+        && configId == 'member_registration'
+        && isValidMemberRegistrationConfig(incoming())
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'allowNewRequests',
+          'cooldownSeconds',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if false;
     }
   }
 }

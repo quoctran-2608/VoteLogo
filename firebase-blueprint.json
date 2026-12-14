@@ -867,6 +867,103 @@
         "seededAt": { "type": "string", "format": "date-time" }
       },
       "required": ["seeded", "version", "seededByUid", "seededAt"]
+    },
+    "MemberRegistrationConfig": {
+      "title": "MemberRegistrationConfig",
+      "description": "Admin-managed registration toggle and resubmission cooldown stored at /appConfig/member_registration.",
+      "type": "object",
+      "properties": {
+        "allowNewRequests": {
+          "type": "boolean",
+          "description": "Whether new member name requests are currently accepted at the Firestore Security Rules layer."
+        },
+        "cooldownSeconds": {
+          "type": "number",
+          "description": "Minimum wait time in seconds before a rejected requester may submit a new name (10..86400)."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["allowNewRequests", "cooldownSeconds", "updatedByUid", "updatedAt"]
+    },
+    "MemberRequest": {
+      "title": "MemberRequest",
+      "description": "Pending/approved/rejected request to add a new community member, keyed strictly by requester Firebase Auth UID so each UID has at most one active request.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterUid": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Original Vietnamese display name or dharma name requested by the user."
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Lowercase NFC-normalized name."
+        },
+        "foldedName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Accent-folded lowercase Vietnamese search/duplicate comparison key."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "attemptCount": {
+          "type": "number",
+          "description": "Submission attempt counter (1..5)."
+        },
+        "approvedMemberId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$"
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$"
+        },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "requesterUid",
+        "requestedName",
+        "normalizedName",
+        "foldedName",
+        "status",
+        "attemptCount",
+        "approvedMemberId",
+        "reviewedByUid",
+        "reviewedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -876,7 +973,11 @@
     },
     "/members/{memberId}": {
       "schema": { "$ref": "#/entities/Member" },
-      "description": "Fixed-ID participant roster supporting preset members, self-registration, sorting, and soft hiding (no deletion)."
+      "description": "Fixed-ID official participant roster managed strictly by Admin (supports preset members, approved requests, sorting, and soft hiding — no deletion)."
+    },
+    "/memberRequests/{requestUid}": {
+      "schema": { "$ref": "#/entities/MemberRequest" },
+      "description": "One-per-UID member addition requests awaiting Admin approval, with database-level anti-spam cooldown and registration toggle enforcement."
     },
     "/projects/{projectId}": {
       "schema": { "$ref": "#/entities/Project" },
@@ -908,7 +1009,7 @@
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AppBootstrapConfig" },
-      "description": "One-time initialization sentinel document (bootstrap_v1)."
+      "description": "Application configuration documents: bootstrap_v1 (one-time seed sentinel) and member_registration (Admin-controlled registration open/closed toggle)."
     }
   }
 }

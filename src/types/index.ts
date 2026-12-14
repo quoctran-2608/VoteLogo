@@ -60,6 +60,32 @@ export interface MemberRecord {
   updatedAtMs: number | null;
 }
 
+export type MemberRequestStatus = 'pending' | 'approved' | 'rejected';
+
+/** Real Firestore entity: /memberRequests/{requestUid} (1 document per Firebase UID) */
+export interface MemberRequestRecord {
+  requestId: string;
+  requesterUid: string;
+  requestedName: string;
+  normalizedName: string;
+  foldedName: string;
+  status: MemberRequestStatus;
+  attemptCount: number;
+  approvedMemberId: string;
+  reviewedByUid: string;
+  reviewedAtMs: number | null;
+  createdAtMs: number | null;
+  updatedAtMs: number | null;
+}
+
+/** Real Firestore entity: /appConfig/member_registration */
+export interface MemberRegistrationConfig {
+  allowNewRequests: boolean;
+  cooldownSeconds: number;
+  updatedByUid: string;
+  updatedAtMs: number | null;
+}
+
 /** Real Firestore entity: /projects/{projectId} */
 export interface ProjectRecord {
   projectId: string;

@@ -147,22 +147,33 @@ export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
                 : 0;
             const hasAccurateOptionCount = displayOptionCount > 0;
             const participation = statusByProjectId[project.projectId] ?? null;
+            const isGuestMode = !selectedMember;
 
-            const personalStatusLabel = hasOpenRound
-              ? participation
-                ? PARTICIPATION_STATUS_LABELS[participation.status]
-                : 'Chưa bình chọn'
-              : hasGalleryRound
-                ? 'Đang thưởng lãm'
-                : 'Chưa mở bình chọn';
+            const personalStatusLabel = isGuestMode
+              ? hasOpenRound
+                ? 'Đang mở · Chế độ xem'
+                : hasGalleryRound
+                  ? 'Đang thưởng lãm'
+                  : 'Chưa mở bình chọn'
+              : hasOpenRound
+                ? participation
+                  ? PARTICIPATION_STATUS_LABELS[participation.status]
+                  : 'Chưa bình chọn'
+                : hasGalleryRound
+                  ? 'Đang thưởng lãm'
+                  : 'Chưa mở bình chọn';
 
-            const primaryActionLabel = hasOpenRound
-              ? participation
-                ? 'Cập nhật phiếu'
-                : 'Bình chọn'
-              : hasGalleryRound
+            const primaryActionLabel = isGuestMode
+              ? hasOpenRound || hasGalleryRound
                 ? 'Xem triển lãm'
-                : 'Xem dự án';
+                : 'Xem dự án'
+              : hasOpenRound
+                ? participation
+                  ? 'Cập nhật phiếu'
+                  : 'Bình chọn'
+                : hasGalleryRound
+                  ? 'Xem triển lãm'
+                  : 'Xem dự án';
 
             return (
               <Card

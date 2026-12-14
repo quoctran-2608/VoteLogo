@@ -123,12 +123,15 @@ export default function App() {
     authReady,
     membersLoading,
     selectedMember,
+    guestExhibitionMode,
     projects,
     isAuthorizedAdmin,
   } = useFirebase();
 
+  const hasMemberAccess = Boolean(selectedMember) || guestExhibitionMode;
+
   const [route, setRoute] = useState<AppRoute>(() => {
-    if (!window.location.hash && selectedMember) {
+    if (!window.location.hash && hasMemberAccess) {
       return { area: 'member', page: 'projects' };
     }
     return hashToRoute(window.location.hash);
@@ -178,18 +181,18 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Enforce mandatory first-visit name selection for member pages
+  // Require either an explicitly chosen member identity or guest exhibition mode
   useEffect(() => {
     if (
       authReady &&
       !membersLoading &&
       route.area === 'member' &&
       route.page !== 'select-name' &&
-      !selectedMember
+      !hasMemberAccess
     ) {
       navigate({ area: 'member', page: 'select-name' });
     }
-  }, [authReady, membersLoading, route, selectedMember, navigate]);
+  }, [authReady, membersLoading, route, hasMemberAccess, navigate]);
 
   if (route.area === 'admin') {
     if (!isAuthorizedAdmin) {

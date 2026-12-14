@@ -95,8 +95,16 @@ export function LogoGalleryPage({
   projectSlug,
   onNavigate,
 }: LogoGalleryPageProps) {
-  const { authReady, user, selectedMember, projects, projectsLoading } =
-    useFirebase();
+  const {
+    authReady,
+    user,
+    members,
+    selectedMember,
+    selectMember,
+    ownMemberRequest,
+    projects,
+    projectsLoading,
+  } = useFirebase();
 
   const project =
     projects.find((p) => p.slug === projectSlug) ?? projects[0] ?? null;
@@ -141,8 +149,30 @@ export function LogoGalleryPage({
   } | null>(null);
 
   const activeMemberId = selectedMember?.memberId ?? '';
+  const isGuestReadOnly = !selectedMember;
   const isExhibitionMode = openRound?.status === 'gallery';
   const isVotingOpen = openRound?.status === 'open';
+  const canVoteNow = isVotingOpen && !isGuestReadOnly;
+  const effectiveExhibitionMode = isExhibitionMode || isGuestReadOnly;
+
+  const approvedMemberForRequest = useMemo(() => {
+    if (!isGuestReadOnly || ownMemberRequest?.status !== 'approved') {
+      return null;
+    }
+    if (ownMemberRequest.approvedMemberId) {
+      const byId = members.find(
+        (m) => m.memberId === ownMemberRequest.approvedMemberId
+      );
+      if (byId) return byId;
+    }
+    return (
+      members.find(
+        (m) =>
+          m.displayName.toLowerCase() ===
+          ownMemberRequest.requestedName.toLowerCase()
+      ) ?? null
+    );
+  }, [isGuestReadOnly, ownMemberRequest, members]);
 
   // Keep client-side deadline indicator fresh (voting mode only)
   useEffect(() => {
@@ -402,7 +432,7 @@ export function LogoGalleryPage({
   };
 
   const ensureMemberBeforeEdit = (): boolean => {
-    if (!isVotingOpen) return false;
+    if (!canVoteNow) return false;
     if (!activeMemberId) {
       setDraftWarning('Vui lòng chọn tên trước khi bình chọn.');
       return false;
@@ -570,7 +600,7 @@ export function LogoGalleryPage({
   const hasAnyContent = hasAnyDraftContent(draft);
   const trimmedLogoComments = getTrimmedLogoComments(draft.logoComments);
   const trimmedGeneralComment = draft.generalComment.trim();
-  const showStickyActionBar = Boolean(isVotingOpen && options.length > 0);
+  const showStickyActionBar = Boolean(canVoteNow && options.length > 0);
 
   const currentServerStatus: ParticipationState =
     participationStatus?.status ?? 'not_participated';
@@ -696,13 +726,57 @@ export function LogoGalleryPage({
           </p>
         )}
 
+        {isVotingOpen && isGuestReadOnly && (
+          <div className="pt-2">
+            {approvedMemberForRequest ? (
+              <div className="rounded-xl border border-[#B3DBC7] bg-[#EAF5EF]/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#174E39]">
+                <span>
+                  Tên <strong>{approvedMemberForRequest.displayName}</strong> đã
+                  được duyệt.
+                </span>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => selectMember(approvedMemberForRequest)}
+                >
+                  Bắt đầu bình chọn
+                </Button>
+              </div>
+            ) : ownMemberRequest?.status === 'pending' ? (
+              <div className="rounded-xl border border-[#E8CFA1] bg-[#FBF3E4]/95 px-4 py-2.5 text-sm text-[#633F0D]">
+                Yêu cầu thêm tên{' '}
+                <strong>“{ownMemberRequest.requestedName}”</strong> đang chờ
+                duyệt. Bạn vẫn có thể xem toàn bộ phương án logo.
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#E2DDD0] bg-[#F7F5EE] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#4E564D]">
+                <span>
+                  Bạn đang xem ở chế độ thưởng lãm. Chọn tên để bình chọn và góp
+                  ý.
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    onNavigate({ area: 'member', page: 'select-name' })
+                  }
+                >
+                  Chọn tên để bình chọn
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
         {openRound?.instructions && (
           <p className="text-sm text-[#5F665D] leading-relaxed pt-1 whitespace-pre-line max-w-3xl">
             {openRound.instructions}
           </p>
         )}
 
-        {isVotingOpen && ownSubmittedBallot && !isDeadlinePassed && (
+        {canVoteNow && ownSubmittedBallot && !isDeadlinePassed && (
           <div className="pt-1">
             <button
               type="button"
@@ -716,7 +790,7 @@ export function LogoGalleryPage({
       </div>
 
       {/* Confirmed Submission Notice (Voting mode only) */}
-      {isVotingOpen && confirmedBanner && (
+      {canVoteNow && confirmedBanner && (
         <div
           role="status"
           className="rounded-2xl border border-[#B3DBC7] bg-[#EAF5EF]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#174E39] shadow-[0_8px_24px_-14px_rgba(31,110,80,0.22)]"
@@ -833,7 +907,7 @@ export function LogoGalleryPage({
         <div className="space-y-6">
           <div
             className={
-              isExhibitionMode
+              effectiveExhibitionMode
                 ? 'grid grid-cols-1 md:grid-cols-2 gap-7 sm:gap-8'
                 : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
             }
@@ -843,22 +917,22 @@ export function LogoGalleryPage({
                 key={option.optionId}
                 option={option}
                 votingMethod={openRound.votingMethod}
-                priority={optionIndex < (isExhibitionMode ? 2 : 3)}
+                priority={optionIndex < (effectiveExhibitionMode ? 2 : 3)}
                 isSelected={
-                  isVotingOpen &&
+                  canVoteNow &&
                   draft.selectedOptionIds.includes(option.optionId)
                 }
                 isFavorite={
-                  isVotingOpen && draft.favoriteOptionId === option.optionId
+                  canVoteNow && draft.favoriteOptionId === option.optionId
                 }
                 rankIndex={
-                  isVotingOpen ? getOptionRankIndex(draft, option.optionId) : null
+                  canVoteNow ? getOptionRankIndex(draft, option.optionId) : null
                 }
                 commentValue={
-                  isVotingOpen ? draft.logoComments[option.optionId] ?? '' : ''
+                  canVoteNow ? draft.logoComments[option.optionId] ?? '' : ''
                 }
                 disabled={isDeadlinePassed || isSubmitting}
-                exhibitionMode={isExhibitionMode}
+                exhibitionMode={effectiveExhibitionMode}
                 onToggleSelect={handleToggleSelect}
                 onToggleFavorite={handleToggleFavorite}
                 onSetRank={handleSetRank}
@@ -870,7 +944,7 @@ export function LogoGalleryPage({
             ))}
           </div>
 
-          {isVotingOpen && (
+          {canVoteNow && (
             <>
               {/* Mutually-Exclusive "Chưa có phương án phù hợp" Toggle */}
               <button
@@ -941,7 +1015,7 @@ export function LogoGalleryPage({
       )}
 
       {/* Single Fixed Bottom Action Bar (Voting mode only) */}
-      {showStickyActionBar && openRound && isVotingOpen && (
+      {showStickyActionBar && openRound && canVoteNow && (
         <div
           role="region"
           aria-label="Gửi phiếu bình chọn"
@@ -986,29 +1060,37 @@ export function LogoGalleryPage({
         </div>
       )}
 
-      {/* Full-Screen Image Viewer */}
+      {/* Full-Screen Immersive Art Viewer */}
       {openRound && (
         <FullScreenImageViewer
           option={viewingOption}
+          options={options}
           initialImageIndex={viewerState?.imageIndex ?? 0}
           votingMethod={openRound.votingMethod}
-          exhibitionMode={isExhibitionMode}
+          exhibitionMode={effectiveExhibitionMode}
           isSelected={
-            isVotingOpen && viewingOption
+            canVoteNow && viewingOption
               ? draft.selectedOptionIds.includes(viewingOption.optionId)
               : false
           }
           isFavorite={
-            isVotingOpen && viewingOption
+            canVoteNow && viewingOption
               ? draft.favoriteOptionId === viewingOption.optionId
               : false
           }
           rankIndex={
-            isVotingOpen && viewingOption
+            canVoteNow && viewingOption
               ? getOptionRankIndex(draft, viewingOption.optionId)
               : null
           }
           onClose={() => setViewerState(null)}
+          onActiveOptionChange={(nextOptionId) =>
+            setViewerState((prev) =>
+              prev && prev.optionId !== nextOptionId
+                ? { ...prev, optionId: nextOptionId }
+                : prev
+            )
+          }
           onToggleSelect={handleToggleSelect}
           onToggleFavorite={handleToggleFavorite}
           onSetRank={handleSetRank}
@@ -1017,7 +1099,7 @@ export function LogoGalleryPage({
 
       {/* Concise Confirmation & Overwrite Warning Modal (Voting mode only) */}
       <Modal
-        isOpen={isVotingOpen && isSubmitModalOpen}
+        isOpen={canVoteNow && isSubmitModalOpen}
         onClose={() => {
           if (!isSubmitting) {
             setIsSubmitModalOpen(false);
