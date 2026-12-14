@@ -902,21 +902,26 @@ export async function updateMemberByAdmin(
 export async function reorderMembersByAdmin(
   orderedMembers: MemberRecord[]
 ): Promise<void> {
-  const batch = writeBatch(db);
-  const now = serverTimestamp();
+  const updates = orderedMembers
+    .map((member, index) => ({ member, nextOrder: index + 1 }))
+    .filter(({ member, nextOrder }) => member.sortOrder !== nextOrder);
 
-  orderedMembers.forEach((member, index) => {
-    const nextOrder = index + 1;
-    if (member.sortOrder !== nextOrder) {
-      batch.update(doc(db, 'members', member.memberId), {
-        sortOrder: nextOrder,
-        updatedAt: now,
-      });
-    }
-  });
+  if (updates.length === 0) return;
 
+  const CHUNK_SIZE = 4;
   try {
-    await batch.commit();
+    for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      const now = serverTimestamp();
+      const chunk = updates.slice(i, i + CHUNK_SIZE);
+      chunk.forEach(({ member, nextOrder }) => {
+        batch.update(doc(db, 'members', member.memberId), {
+          sortOrder: nextOrder,
+          updatedAt: now,
+        });
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, 'members');
   }
@@ -3047,7 +3052,8 @@ export async function reorderLogoOptionsByAdmin(
   projectId: string,
   roundId: string,
   orderedOptions: LogoOptionRecord[],
-  roundHasResponses = false
+  roundHasResponses = false,
+  swapPair?: [LogoOptionRecord, LogoOptionRecord]
 ): Promise<void> {
   if (roundHasResponses) {
     throw new Error(
@@ -3055,23 +3061,71 @@ export async function reorderLogoOptionsByAdmin(
     );
   }
 
-  const batch = writeBatch(db);
-  const now = serverTimestamp();
-
-  orderedOptions.forEach((opt, idx) => {
-    if (opt.sortOrder !== idx) {
-      batch.update(
-        doc(db, 'projects', projectId, 'rounds', roundId, 'options', opt.optionId),
-        {
-          sortOrder: idx,
-          updatedAt: now,
-        }
+  // Fast-path: when swapping 2 adjacent options whose sortOrder values are distinct
+  // and not shared with any third option, update ONLY those 2 docs in one atomic batch.
+  // This avoids exceeding Firestore Security Rules' batch get()/exists() quota when a round has many options.
+  if (swapPair) {
+    const [first, second] = swapPair;
+    const firstOrder = first.sortOrder;
+    const secondOrder = second.sortOrder;
+    const hasCollision =
+      firstOrder === secondOrder ||
+      orderedOptions.some(
+        (opt) =>
+          opt.optionId !== first.optionId &&
+          opt.optionId !== second.optionId &&
+          (opt.sortOrder === firstOrder || opt.sortOrder === secondOrder)
       );
-    }
-  });
 
+    if (!hasCollision) {
+      const batch = writeBatch(db);
+      const now = serverTimestamp();
+      batch.update(
+        doc(db, 'projects', projectId, 'rounds', roundId, 'options', first.optionId),
+        { sortOrder: secondOrder, updatedAt: now }
+      );
+      batch.update(
+        doc(db, 'projects', projectId, 'rounds', roundId, 'options', second.optionId),
+        { sortOrder: firstOrder, updatedAt: now }
+      );
+      try {
+        await batch.commit();
+        return;
+      } catch (error) {
+        handleFirestoreError(
+          error,
+          OperationType.UPDATE,
+          `projects/${projectId}/rounds/${roundId}/options`
+        );
+      }
+    }
+  }
+
+  // Fallback for tie-break collisions or full normalization: commit in small chunks (<= 4 docs/batch)
+  // so every batch stays safely below Firestore Security Rules' 20 get/exists call limit.
+  const updates = orderedOptions
+    .map((opt, idx) => ({ opt, idx }))
+    .filter(({ opt, idx }) => opt.sortOrder !== idx);
+
+  if (updates.length === 0) return;
+
+  const CHUNK_SIZE = 4;
   try {
-    await batch.commit();
+    for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      const now = serverTimestamp();
+      const chunk = updates.slice(i, i + CHUNK_SIZE);
+      chunk.forEach(({ opt, idx }) => {
+        batch.update(
+          doc(db, 'projects', projectId, 'rounds', roundId, 'options', opt.optionId),
+          {
+            sortOrder: idx,
+            updatedAt: now,
+          }
+        );
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(
       error,

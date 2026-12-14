@@ -94,7 +94,12 @@ export function RoundOptionsManager({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+  const [reorderErrorToast, setReorderErrorToast] = useState<string | null>(
+    null
+  );
   const [busyOptionId, setBusyOptionId] = useState<string | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+  const reorderingRef = useRef(false);
   const [viewerState, setViewerState] = useState<{
     optionId: string;
     imageIndex: number;
@@ -532,29 +537,43 @@ export function RoundOptionsManager({
   };
 
   const handleReorderOption = async (index: number, direction: -1 | 1) => {
+    if (reorderingRef.current) return;
     if (isResponseLocked) {
-      setFeedbackNotice(
-        'Vòng này đã có phản hồi nên không thể thay đổi thứ tự phương án logo.'
-      );
+      const msg =
+        'Vòng này đã có phản hồi nên không thể thay đổi thứ tự phương án logo.';
+      setFeedbackNotice(msg);
+      setReorderErrorToast(msg);
       return;
     }
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= options.length) return;
+    const moved = options[index];
+    const swappedWith = options[targetIndex];
     const nextOrder = [...options];
-    const [moved] = nextOrder.splice(index, 1);
-    nextOrder.splice(targetIndex, 0, moved);
+    nextOrder[index] = swappedWith;
+    nextOrder[targetIndex] = moved;
 
+    reorderingRef.current = true;
+    setIsReordering(true);
     setBusyOptionId(moved.optionId);
+    setReorderErrorToast(null);
     try {
       await reorderLogoOptionsByAdmin(
         project.projectId,
         round.roundId,
         nextOrder,
-        isResponseLocked
+        isResponseLocked,
+        [moved, swappedWith]
       );
-    } catch {
-      setFeedbackNotice('Không thể lưu thứ tự phương án mới.');
+    } catch (err) {
+      console.error('[VoteLogo] Failed to reorder logo options:', err);
+      const msg =
+        'Không thể lưu thứ tự phương án mới lên máy chủ (có thể mạng gián đoạn hoặc vòng vừa nhận phiếu bình chọn). Vui lòng thử lại.';
+      setFeedbackNotice(msg);
+      setReorderErrorToast(msg);
     } finally {
+      reorderingRef.current = false;
+      setIsReordering(false);
       setBusyOptionId(null);
     }
   };
@@ -941,7 +960,12 @@ export function RoundOptionsManager({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        disabled={index === 0 || isBusy || isResponseLocked}
+                        disabled={
+                          index === 0 ||
+                          isBusy ||
+                          isReordering ||
+                          isResponseLocked
+                        }
                         onClick={() => void handleReorderOption(index, -1)}
                         aria-label={`Đưa Phương án ${option.code} lên trước`}
                         className="w-9 h-9 rounded-lg border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#232924] hover:bg-[#F7F5EE] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
@@ -953,6 +977,7 @@ export function RoundOptionsManager({
                         disabled={
                           index === options.length - 1 ||
                           isBusy ||
+                          isReordering ||
                           isResponseLocked
                         }
                         onClick={() => void handleReorderOption(index, 1)}
@@ -1410,6 +1435,22 @@ export function RoundOptionsManager({
         exhibitionMode
         onClose={() => setViewerState(null)}
       />
+
+      {reorderErrorToast && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg rounded-xl border border-[#F0C6C2] bg-[#FDF2F1] px-4 py-3 shadow-lg flex items-start justify-between gap-3 text-xs sm:text-sm text-[#7F241C]"
+        >
+          <span className="leading-relaxed">{reorderErrorToast}</span>
+          <button
+            type="button"
+            onClick={() => setReorderErrorToast(null)}
+            className="text-xs font-semibold text-[#7F241C] hover:underline shrink-0 cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
     </div>
   );
 }
