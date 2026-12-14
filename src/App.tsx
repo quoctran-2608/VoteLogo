@@ -104,7 +104,10 @@ function AdminWorkspace({
             />
           )}
           {route.page === 'results-feedback' && (
-            <AdminResultsFeedbackPage projects={adminProjects} />
+            <AdminResultsFeedbackPage
+              projects={adminProjects}
+              members={adminMembers}
+            />
           )}
           {route.page === 'members' && (
             <AdminMembersPage

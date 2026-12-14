@@ -780,11 +780,17 @@ export function subscribeActiveMembers(
   );
 }
 
+export const ADMIN_PROJECTS_QUERY_LIMIT = 100;
+export const ADMIN_MEMBERS_QUERY_LIMIT = 500;
+export const ADMIN_ROUNDS_QUERY_LIMIT = 100;
+export const ADMIN_OPTIONS_QUERY_LIMIT = 100;
+export const ADMIN_BALLOTS_QUERY_LIMIT = 500;
+
 export function subscribeAllMembersForAdmin(
   onData: (members: MemberRecord[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'members'), limit(200));
+  const q = query(collection(db, 'members'), limit(ADMIN_MEMBERS_QUERY_LIMIT));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -1501,7 +1507,7 @@ export function subscribeAllProjectsForAdmin(
   onData: (projects: ProjectRecord[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'projects'), limit(100));
+  const q = query(collection(db, 'projects'), limit(ADMIN_PROJECTS_QUERY_LIMIT));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -4600,7 +4606,10 @@ export async function fetchProjectRoundsForAdmin(
   const path = `projects/${projectId}/rounds`;
   try {
     const snap = await getDocs(
-      query(collection(db, 'projects', projectId, 'rounds'), limit(100))
+      query(
+        collection(db, 'projects', projectId, 'rounds'),
+        limit(ADMIN_ROUNDS_QUERY_LIMIT)
+      )
     );
     const items = snap.docs.map((d) =>
       mapVotingRoundDoc(d.id, projectId, d.data() as Record<string, unknown>)
@@ -4617,15 +4626,43 @@ export interface AdminRoundAnalyticsSnapshot {
   ballots: BallotRecord[];
   members: MemberRecord[];
   fetchedAtMs: number;
+  truncationWarnings?: string[];
+}
+
+function buildAdminQueryTruncationWarnings(counts: {
+  optionsCount: number;
+  ballotsCount: number;
+  membersCount: number;
+}): string[] {
+  const warnings: string[] = [];
+  if (counts.ballotsCount >= ADMIN_BALLOTS_QUERY_LIMIT) {
+    warnings.push(
+      `Số phiếu đã chạm giới hạn truy vấn (${ADMIN_BALLOTS_QUERY_LIMIT} phiếu/vòng). Số liệu thống kê có thể chưa đầy đủ.`
+    );
+  }
+  if (counts.optionsCount >= ADMIN_OPTIONS_QUERY_LIMIT) {
+    warnings.push(
+      `Số phương án logo đã chạm giới hạn truy vấn (${ADMIN_OPTIONS_QUERY_LIMIT} phương án/vòng).`
+    );
+  }
+  if (counts.membersCount >= ADMIN_MEMBERS_QUERY_LIMIT) {
+    warnings.push(
+      `Danh sách thành viên đã chạm giới hạn truy vấn (${ADMIN_MEMBERS_QUERY_LIMIT} thành viên).`
+    );
+  }
+  return warnings;
 }
 
 /**
  * Fetches a fresh, consistent on-demand snapshot of a single round's metadata,
  * logo options, private ballots, and member directory strictly for authorized Admins.
+ * When `existingMembers` is supplied (reused from AdminWorkspace), skips the extra
+ * `members` collection read.
  */
 export async function fetchRoundAnalyticsSnapshotForAdmin(
   projectId: string,
-  roundId: string
+  roundId: string,
+  existingMembers?: MemberRecord[]
 ): Promise<AdminRoundAnalyticsSnapshot> {
   const roundRef = doc(db, 'projects', projectId, 'rounds', roundId);
   const optionsCol = collection(
@@ -4650,9 +4687,11 @@ export async function fetchRoundAnalyticsSnapshotForAdmin(
     const [roundSnap, optionsSnap, ballotsSnap, membersSnap] =
       await Promise.all([
         getDoc(roundRef),
-        getDocs(query(optionsCol, limit(100))),
-        getDocs(query(ballotsCol, limit(500))),
-        getDocs(query(membersCol, limit(500))),
+        getDocs(query(optionsCol, limit(ADMIN_OPTIONS_QUERY_LIMIT))),
+        getDocs(query(ballotsCol, limit(ADMIN_BALLOTS_QUERY_LIMIT))),
+        existingMembers
+          ? Promise.resolve(null)
+          : getDocs(query(membersCol, limit(ADMIN_MEMBERS_QUERY_LIMIT))),
       ]);
 
     const round = roundSnap.exists()
@@ -4683,11 +4722,19 @@ export async function fetchRoundAnalyticsSnapshotForAdmin(
       )
     );
 
-    const members = sortMembers(
-      membersSnap.docs.map((d) =>
-        mapMemberDoc(d.id, d.data() as Record<string, unknown>)
-      )
-    );
+    const members = existingMembers
+      ? existingMembers
+      : sortMembers(
+          (membersSnap?.docs ?? []).map((d) =>
+            mapMemberDoc(d.id, d.data() as Record<string, unknown>)
+          )
+        );
+
+    const truncationWarnings = buildAdminQueryTruncationWarnings({
+      optionsCount: options.length,
+      ballotsCount: ballots.length,
+      membersCount: members.length,
+    });
 
     return {
       round,
@@ -4695,6 +4742,7 @@ export async function fetchRoundAnalyticsSnapshotForAdmin(
       ballots,
       members,
       fetchedAtMs: Date.now(),
+      truncationWarnings,
     };
   } catch (error) {
     handleFirestoreError(
@@ -4703,6 +4751,150 @@ export async function fetchRoundAnalyticsSnapshotForAdmin(
       `projects/${projectId}/rounds/${roundId}/ballots`
     );
   }
+}
+
+/* ============================================================================
+ * STAGE 13 — SHARED ADMIN REAL-TIME ROUND SUBSCRIPTION (3 LISTENERS / ROUND)
+ * Reuses shared AdminWorkspace members & projects; zero per-member listeners;
+ * zero Firestore writes; emits only once initial round/options/ballots arrive.
+ * ========================================================================== */
+
+export interface AdminLiveRoundPayload {
+  projectId: string;
+  roundId: string;
+  round: VotingRoundRecord | null;
+  options: LogoOptionRecord[];
+  ballots: BallotRecord[];
+  fromCache: boolean;
+  receivedAtMs: number;
+  truncationWarnings: string[];
+}
+
+export function subscribeRoundLiveAnalyticsForAdmin(
+  projectId: string,
+  roundId: string,
+  callbacks: {
+    onData: (payload: AdminLiveRoundPayload) => void;
+    onError?: (error: Error) => void;
+  },
+  membersCountForWarning = 0
+): Unsubscribe {
+  let disposed = false;
+  let hasRound = false;
+  let hasOptions = false;
+  let hasBallots = false;
+
+  let currentRound: VotingRoundRecord | null = null;
+  let currentOptions: LogoOptionRecord[] = [];
+  let currentBallots: BallotRecord[] = [];
+
+  let roundFromCache = false;
+  let optionsFromCache = false;
+  let ballotsFromCache = false;
+
+  const emitIfReady = () => {
+    if (disposed || !hasRound || !hasOptions || !hasBallots) return;
+    callbacks.onData({
+      projectId,
+      roundId,
+      round: currentRound,
+      options: currentOptions,
+      ballots: currentBallots,
+      fromCache: roundFromCache || optionsFromCache || ballotsFromCache,
+      receivedAtMs: Date.now(),
+      truncationWarnings: buildAdminQueryTruncationWarnings({
+        optionsCount: currentOptions.length,
+        ballotsCount: currentBallots.length,
+        membersCount: membersCountForWarning,
+      }),
+    });
+  };
+
+  const reportError = (error: unknown, path: string, op: OperationType) => {
+    if (disposed) return;
+    try {
+      handleFirestoreError(error, op, path);
+    } catch (wrapped) {
+      callbacks.onError?.(
+        wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+      );
+    }
+  };
+
+  const roundPath = `projects/${projectId}/rounds/${roundId}`;
+  const optionsPath = `${roundPath}/options`;
+  const ballotsPath = `${roundPath}/ballots`;
+
+  const unsubRound = onSnapshot(
+    doc(db, 'projects', projectId, 'rounds', roundId),
+    (snap) => {
+      if (disposed) return;
+      hasRound = true;
+      roundFromCache = snap.metadata.fromCache;
+      currentRound = snap.exists()
+        ? mapVotingRoundDoc(
+            snap.id,
+            projectId,
+            snap.data() as Record<string, unknown>
+          )
+        : null;
+      emitIfReady();
+    },
+    (error) => reportError(error, roundPath, OperationType.GET)
+  );
+
+  const unsubOptions = onSnapshot(
+    query(
+      collection(db, 'projects', projectId, 'rounds', roundId, 'options'),
+      limit(ADMIN_OPTIONS_QUERY_LIMIT)
+    ),
+    (snap) => {
+      if (disposed) return;
+      hasOptions = true;
+      optionsFromCache = snap.metadata.fromCache;
+      currentOptions = sortLogoOptions(
+        snap.docs.map((d) =>
+          mapLogoOptionDoc(
+            d.id,
+            projectId,
+            roundId,
+            d.data() as Record<string, unknown>
+          )
+        )
+      );
+      emitIfReady();
+    },
+    (error) => reportError(error, optionsPath, OperationType.LIST)
+  );
+
+  const unsubBallots = onSnapshot(
+    query(
+      collection(db, 'projects', projectId, 'rounds', roundId, 'ballots'),
+      limit(ADMIN_BALLOTS_QUERY_LIMIT)
+    ),
+    (snap) => {
+      if (disposed) return;
+      hasBallots = true;
+      ballotsFromCache = snap.metadata.fromCache;
+      currentBallots = snap.docs.map((d) =>
+        mapBallotDoc(
+          d.id,
+          projectId,
+          roundId,
+          d.data() as Record<string, unknown>
+        )
+      );
+      emitIfReady();
+    },
+    (error) => reportError(error, ballotsPath, OperationType.LIST)
+  );
+
+  return () => {
+    disposed = true;
+    unsubRound();
+    unsubOptions();
+    unsubBallots();
+  };
 }
 
 /* ============================================================================

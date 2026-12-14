@@ -326,6 +326,8 @@ export interface RoundExportJsonPayload {
     instructions: string;
     votingMethod: VotingRoundRecord['votingMethod'];
     maxSelections: number | null;
+    votingMethodChangedAtIso: string | null;
+    votingMethodHistory: VotingRoundRecord['votingMethodHistory'];
     status: VotingRoundRecord['status'];
     publishMode: PublishMode;
     deadlineAtIso: string | null;
@@ -377,6 +379,7 @@ export interface RoundExportJsonPayload {
     top3Rankings: [string, string, string];
     logoComments: Record<string, string>;
     generalComment: string;
+    submittedAtIso: string | null;
     updatedAtIso: string | null;
   }>;
   feedback: {
@@ -447,6 +450,8 @@ export function buildRoundExportJson(params: {
       instructions: round.instructions,
       votingMethod: round.votingMethod,
       maxSelections: round.maxSelections,
+      votingMethodChangedAtIso: msToIso(round.votingMethodChangedAtMs),
+      votingMethodHistory: round.votingMethodHistory ?? [],
       status: round.status,
       publishMode: round.publishMode,
       deadlineAtIso: msToIso(round.deadlineAtMs),
@@ -530,6 +535,7 @@ export function buildRoundExportJson(params: {
         top3Rankings,
         logoComments,
         generalComment: row.generalComment,
+        submittedAtIso: msToIso(row.submittedAtMs),
         updatedAtIso: msToIso(row.updatedAtMs),
       };
     }),

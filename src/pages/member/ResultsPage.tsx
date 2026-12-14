@@ -392,12 +392,16 @@ export function ResultsPage({
           <ResultsBarChart
             analytics={publishedAnalytics}
             onSelectOptionPreview={(opt) => setPreviewOption(opt)}
+            allowVoterInspection={publishedData.mode === 'detailed'}
           />
 
           {/* Mode-Gated Detailed Matrix & Feedback vs Concise Privacy Notice */}
           {publishedData.mode === 'detailed' ? (
             <>
-              <VotingMatrixTable analytics={publishedAnalytics} />
+              <VotingMatrixTable
+                analytics={publishedAnalytics}
+                onSelectOptionPreview={(opt) => setPreviewOption(opt)}
+              />
               <FeedbackDirectory analytics={publishedAnalytics} />
             </>
           ) : (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -7,22 +7,22 @@ import {
   Globe,
   Layers,
   Lock,
-  RefreshCw,
 } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
 import {
-  fetchProjectRoundsForAdmin,
-  fetchRoundAnalyticsSnapshotForAdmin,
-  type AdminRoundAnalyticsSnapshot,
-} from '../../services/firestoreService';
+  makeRoundScopeKey,
+  useAdminLiveVoting,
+  type LiveRoundTarget,
+} from '../../hooks/useAdminLiveVoting';
+import { fetchProjectRoundsForAdmin } from '../../services/firestoreService';
 import type {
   DesignApprovalDecision,
   LogoOptionRecord,
+  MemberRecord,
   ProjectRecord,
   PublishMode,
   VotingRoundRecord,
 } from '../../types';
-import { computeRoundAnalytics } from '../../utils/resultsAnalytics';
 import { getLatestMethodChangeEntry } from '../../utils/votingMethodUpgrade';
 import {
   formatDeadlineLabel,
@@ -36,6 +36,7 @@ import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Select } from '../../components/ui/Input';
 import { LoadingSpinner, TableSkeleton } from '../../components/ui/LoadingState';
+import { LiveConnectionNotice } from '../../components/admin/LiveConnectionNotice';
 import { ResultsBarChart } from '../../components/admin/ResultsBarChart';
 import { VotingMatrixTable } from '../../components/admin/VotingMatrixTable';
 import { FeedbackDirectory } from '../../components/admin/FeedbackDirectory';
@@ -45,10 +46,12 @@ import { FullScreenImageViewer } from '../../components/member/FullScreenImageVi
 
 interface AdminResultsFeedbackPageProps {
   projects: ProjectRecord[];
+  members: MemberRecord[];
 }
 
 export function AdminResultsFeedbackPage({
   projects,
+  members,
 }: AdminResultsFeedbackPageProps) {
   const { authReady, user, isAuthorizedAdmin } = useFirebase();
 
@@ -57,17 +60,18 @@ export function AdminResultsFeedbackPage({
   const [selectedRoundId, setSelectedRoundId] = useState<string>('');
   const [loadingRounds, setLoadingRounds] = useState(false);
   const [roundsError, setRoundsError] = useState<string | null>(null);
-
-  const [snapshot, setSnapshot] = useState<AdminRoundAnalyticsSnapshot | null>(
-    null
-  );
-  const [loadingSnapshot, setLoadingSnapshot] = useState(false);
-  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const roundsEpochRef = useRef(0);
 
   const [previewOption, setPreviewOption] = useState<LogoOptionRecord | null>(
     null
   );
   const [previewImageIdx, setPreviewImageIdx] = useState(0);
+
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Pick initial project once projects arrive (preferring project with an open round)
   useEffect(() => {
@@ -86,18 +90,22 @@ export function AdminResultsFeedbackPage({
     [projects, selectedProjectId]
   );
 
-  // On-demand fetch of rounds when Admin selects a project
+  // On-demand fetch of rounds when Admin selects a project (with stale-request epoch guard)
   const loadRounds = useCallback(
     async (projectId: string, preferredRoundId?: string) => {
       if (!authReady || !user || !isAuthorizedAdmin) return;
+      roundsEpochRef.current += 1;
+      const epoch = roundsEpochRef.current;
+
       setLoadingRounds(true);
       setRoundsError(null);
       try {
         const fetched = await fetchProjectRoundsForAdmin(projectId);
+        if (roundsEpochRef.current !== epoch) return;
+
         setRounds(fetched);
         if (fetched.length === 0) {
           setSelectedRoundId('');
-          setSnapshot(null);
         } else {
           const stillExists =
             preferredRoundId &&
@@ -105,7 +113,6 @@ export function AdminResultsFeedbackPage({
           if (stillExists) {
             setSelectedRoundId(preferredRoundId);
           } else {
-            // Prefer open round, then closed round with responses, then newest round
             const openRound = fetched.find((r) => r.status === 'open');
             const respondedRound = fetched.find((r) => r.hasResponses);
             const fallback = openRound ?? respondedRound ?? fetched[0];
@@ -113,16 +120,18 @@ export function AdminResultsFeedbackPage({
           }
         }
       } catch (err) {
+        if (roundsEpochRef.current !== epoch) return;
         setRounds([]);
         setSelectedRoundId('');
-        setSnapshot(null);
         setRoundsError(
           err instanceof Error
             ? err.message
             : 'Không thể tải danh sách vòng bình chọn.'
         );
       } finally {
-        setLoadingRounds(false);
+        if (roundsEpochRef.current === epoch) {
+          setLoadingRounds(false);
+        }
       }
     },
     [authReady, user, isAuthorizedAdmin]
@@ -132,74 +141,68 @@ export function AdminResultsFeedbackPage({
     if (!selectedProject) {
       setRounds([]);
       setSelectedRoundId('');
-      setSnapshot(null);
       return;
     }
     void loadRounds(selectedProject.projectId);
   }, [selectedProject, loadRounds]);
 
-  // On-demand fetch of ballots + options + members when Admin opens/changes round or clicks Refresh
-  const loadAnalyticsSnapshot = useCallback(
-    async (projectId: string, roundId: string) => {
-      if (!authReady || !user || !isAuthorizedAdmin) return;
-      setLoadingSnapshot(true);
-      setSnapshotError(null);
-      try {
-        const data = await fetchRoundAnalyticsSnapshotForAdmin(
-          projectId,
-          roundId
-        );
-        setSnapshot(data);
-      } catch (err) {
-        setSnapshot(null);
-        setSnapshotError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải dữ liệu phiếu bình chọn từ Firestore.'
-        );
-      } finally {
-        setLoadingSnapshot(false);
-      }
-    },
-    [authReady, user, isAuthorizedAdmin]
+  const selectedRoundMeta = useMemo(
+    () => rounds.find((r) => r.roundId === selectedRoundId) ?? null,
+    [rounds, selectedRoundId]
   );
 
-  useEffect(() => {
-    if (!selectedProject || !selectedRoundId) {
-      setSnapshot(null);
-      return;
-    }
-    void loadAnalyticsSnapshot(selectedProject.projectId, selectedRoundId);
-  }, [selectedProject, selectedRoundId, loadAnalyticsSnapshot]);
+  // Shared live hook: 'live' (3 onSnapshot listeners) ONLY when round is 'open';
+  // 'snapshot' (one-shot getDocs, 0 live listeners) when closed/draft/gallery/cancelled.
+  const liveTargets = useMemo<LiveRoundTarget[]>(() => {
+    if (!selectedProject || !selectedRoundId || !selectedRoundMeta) return [];
+    return [
+      {
+        project: selectedProject,
+        roundId: selectedRoundId,
+        mode: selectedRoundMeta.status === 'open' ? 'live' : 'snapshot',
+      },
+    ];
+  }, [selectedProject, selectedRoundId, selectedRoundMeta]);
+
+  const liveVoting = useAdminLiveVoting({
+    targets: liveTargets,
+    members,
+    enabled:
+      authReady &&
+      Boolean(user) &&
+      isAuthorizedAdmin &&
+      !loadingRounds &&
+      liveTargets.length > 0,
+  });
+
+  const activeScopeKey =
+    selectedProject && selectedRoundId
+      ? makeRoundScopeKey(selectedProject.projectId, selectedRoundId)
+      : '';
+
+  const analytics = activeScopeKey
+    ? liveVoting.analyticsByKey[activeScopeKey] ?? null
+    : null;
+
+  const selectedRound = analytics?.round ?? selectedRoundMeta;
+
+  const currentOptionSessionActivity = activeScopeKey
+    ? liveVoting.optionSessionActivityByRoundKey[activeScopeKey]
+    : undefined;
+
+  const viewerOptions = useMemo(
+    () => analytics?.optionsByFixedOrder.map((r) => r.option),
+    [analytics]
+  );
 
   const handleManualRefresh = () => {
     if (!selectedProject) return;
     if (selectedRoundId) {
-      void loadAnalyticsSnapshot(selectedProject.projectId, selectedRoundId);
+      void liveVoting.refreshNow();
     } else {
       void loadRounds(selectedProject.projectId);
     }
   };
-
-  const selectedRound = useMemo(() => {
-    if (snapshot?.round && snapshot.round.roundId === selectedRoundId) {
-      return snapshot.round;
-    }
-    return rounds.find((r) => r.roundId === selectedRoundId) ?? null;
-  }, [snapshot, rounds, selectedRoundId]);
-
-  const analytics = useMemo(() => {
-    if (!snapshot || !selectedRound) return null;
-    if (snapshot.round && snapshot.round.roundId !== selectedRound.roundId) {
-      return null;
-    }
-    return computeRoundAnalytics({
-      round: selectedRound,
-      options: snapshot.options,
-      ballots: snapshot.ballots,
-      members: snapshot.members,
-    });
-  }, [snapshot, selectedRound]);
 
   const handleOpenPreview = (option: LogoOptionRecord) => {
     const coverIdx = Math.max(
@@ -216,24 +219,6 @@ export function AdminResultsFeedbackPage({
       publishedAtMs?: number | null;
       approval?: DesignApprovalDecision | null;
     }) => {
-      setSnapshot((prev) => {
-        if (!prev?.round) return prev;
-        return {
-          ...prev,
-          round: {
-            ...prev.round,
-            ...(updates.publishMode !== undefined
-              ? { publishMode: updates.publishMode }
-              : {}),
-            ...(updates.publishedAtMs !== undefined
-              ? { publishedAtMs: updates.publishedAtMs }
-              : {}),
-            ...(updates.approval !== undefined
-              ? { approval: updates.approval }
-              : {}),
-          },
-        };
-      });
       setRounds((prev) =>
         prev.map((r) =>
           r.roundId === selectedRoundId
@@ -252,8 +237,10 @@ export function AdminResultsFeedbackPage({
             : r
         )
       );
+      // Refresh closed-round snapshot cleanly after publish/approval mutation
+      void liveVoting.refreshNow();
     },
-    [selectedRoundId]
+    [selectedRoundId, liveVoting]
   );
 
   const approvedOptionCoverUrl = useMemo(() => {
@@ -266,41 +253,22 @@ export function AdminResultsFeedbackPage({
     );
   }, [selectedRound, analytics]);
 
-  const isBusy = loadingRounds || loadingSnapshot;
-
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="text-xs text-[#5F665D]">
-            Phân tích dữ liệu thực tế từ Cloud Firestore · Chỉ hiển thị cho Quản
-            trị viên
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
-            Kết quả và phân tích
-          </h1>
-          <p className="text-sm text-[#5F665D] max-w-2xl">
-            Tổng hợp phiếu bình chọn, tỷ lệ ủng hộ, ma trận thành viên và toàn
-            bộ góp ý theo từng vòng. Số liệu được tính toán khi mở trang hoặc
-            khi bấm tải lại.
-          </p>
+      <div className="space-y-1.5">
+        <div className="text-xs text-[#5F665D]">
+          Phân tích dữ liệu thực tế từ Cloud Firestore · Chỉ hiển thị cho Quản
+          trị viên
         </div>
-
-        <Button
-          variant="secondary"
-          size="md"
-          leftIcon={
-            <RefreshCw
-              className={`w-4 h-4 ${isBusy ? 'animate-spin' : ''}`}
-            />
-          }
-          onClick={handleManualRefresh}
-          disabled={isBusy || !selectedProject}
-          className="shrink-0"
-        >
-          {isBusy ? 'Đang tính toán...' : 'Tải lại số liệu'}
-        </Button>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
+          Kết quả và phân tích
+        </h1>
+        <p className="text-sm text-[#5F665D] max-w-2xl">
+          Tổng hợp phiếu bình chọn, tỷ lệ ủng hộ, ma trận thành viên và toàn bộ
+          góp ý theo từng vòng. Vòng đang mở tự động đồng bộ trực tiếp; vòng đã
+          đóng tải theo yêu cầu để tối ưu chi phí.
+        </p>
       </div>
 
       {/* Dynamic Governance & Publish Visibility Notice */}
@@ -344,7 +312,7 @@ export function AdminResultsFeedbackPage({
         />
       ) : (
         <>
-          {/* Project & Round Selectors */}
+          {/* Project & Round Selectors + Live Connection Bar */}
           <Card padding="md" className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-5">
@@ -355,7 +323,6 @@ export function AdminResultsFeedbackPage({
                   onChange={(e) => {
                     setSelectedProjectId(e.target.value);
                     setSelectedRoundId('');
-                    setSnapshot(null);
                   }}
                 >
                   {projects.map((project) => (
@@ -392,46 +359,38 @@ export function AdminResultsFeedbackPage({
             </div>
 
             {selectedRound && (
-              <div className="pt-3 border-t border-[#E2DDD0] space-y-2 text-xs text-[#5F665D]">
-                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <span className="font-semibold text-[#232924]">
-                      {VOTING_METHOD_META[selectedRound.votingMethod].label}
-                      {selectedRound.maxSelections !== null &&
-                      (selectedRound.votingMethod === 'multiple_choice' ||
-                        selectedRound.votingMethod === 'multiple_with_favorite')
-                        ? ` (tối đa ${selectedRound.maxSelections})`
-                        : ''}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={
-                        selectedRound.status === 'open'
-                          ? 'text-[#2E6B55] font-semibold'
-                          : ''
-                      }
-                    >
-                      {ROUND_STATUS_LABELS[selectedRound.status]}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-medium text-[#232924]">
-                      {PUBLISH_MODE_META[selectedRound.publishMode].shortLabel}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarClock
-                        className="w-3.5 h-3.5"
-                        aria-hidden="true"
-                      />
-                      {formatDeadlineLabel(selectedRound.deadlineAtMs)}
-                    </span>
-                  </div>
-
-                  {snapshot?.fetchedAtMs && (
-                    <span className="tabular-nums">
-                      Tính toán lúc {formatTimestampLabel(snapshot.fetchedAtMs)}
-                    </span>
-                  )}
+              <div className="pt-3 border-t border-[#E2DDD0] space-y-2.5 text-xs text-[#5F665D]">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="font-semibold text-[#232924]">
+                    {VOTING_METHOD_META[selectedRound.votingMethod].label}
+                    {selectedRound.maxSelections !== null &&
+                    (selectedRound.votingMethod === 'multiple_choice' ||
+                      selectedRound.votingMethod === 'multiple_with_favorite')
+                      ? ` (tối đa ${selectedRound.maxSelections})`
+                      : ''}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className={
+                      selectedRound.status === 'open'
+                        ? 'text-[#2E6B55] font-semibold'
+                        : ''
+                    }
+                  >
+                    {ROUND_STATUS_LABELS[selectedRound.status]}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-[#232924]">
+                    {PUBLISH_MODE_META[selectedRound.publishMode].shortLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarClock
+                      className="w-3.5 h-3.5"
+                      aria-hidden="true"
+                    />
+                    {formatDeadlineLabel(selectedRound.deadlineAtMs)}
+                  </span>
                 </div>
 
                 {(() => {
@@ -462,10 +421,22 @@ export function AdminResultsFeedbackPage({
                 })()}
               </div>
             )}
+
+            <LiveConnectionNotice
+              connectionState={liveVoting.connectionState}
+              lastSyncedAtMs={liveVoting.lastSyncedAtMs}
+              error={liveVoting.error}
+              truncationWarnings={liveVoting.truncationWarnings}
+              refreshing={liveVoting.refreshing}
+              nowMs={nowMs}
+              onRefresh={handleManualRefresh}
+              onRetry={liveVoting.retryConnection}
+              snapshotLabel="Vòng đã đóng / không mở — đọc theo yêu cầu (không mở listener liên tục)"
+            />
           </Card>
 
-          {/* Error states */}
-          {(roundsError || snapshotError) && (
+          {/* Rounds fetch error state */}
+          {roundsError && (
             <div
               role="alert"
               className="bg-[#FDF2F1] border border-[#F0C6C2] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -474,10 +445,10 @@ export function AdminResultsFeedbackPage({
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold">
-                    Không thể tải dữ liệu phân tích
+                    Không thể tải danh sách vòng bình chọn
                   </div>
                   <p className="text-xs mt-0.5 leading-relaxed">
-                    {roundsError || snapshotError}
+                    {roundsError}
                   </p>
                 </div>
               </div>
@@ -501,7 +472,7 @@ export function AdminResultsFeedbackPage({
               title="Dự án này chưa có vòng bình chọn nào"
               description="Vào mục Dự án để tạo vòng bình chọn và thêm phương án logo."
             />
-          ) : loadingSnapshot ? (
+          ) : liveVoting.loadingInitial && !analytics ? (
             <div className="space-y-6">
               <LoadingSpinner label="Đang tải phiếu bình chọn và tính toán thống kê..." />
               <TableSkeleton rows={4} />
@@ -596,14 +567,21 @@ export function AdminResultsFeedbackPage({
                 </div>
               </section>
 
-              {/* Horizontal Bar Chart with Logo Thumbnails */}
+              {/* Horizontal Bar Chart with Logo Thumbnails + Admin Voter Inspection */}
               <ResultsBarChart
                 analytics={analytics}
                 onSelectOptionPreview={handleOpenPreview}
+                allowVoterInspection
+                sessionOptionActivity={currentOptionSessionActivity}
+                nowMs={nowMs}
               />
 
               {/* Voting Matrix: Members x Logo Options */}
-              <VotingMatrixTable analytics={analytics} />
+              <VotingMatrixTable
+                analytics={analytics}
+                onSelectOptionPreview={handleOpenPreview}
+                nowMs={nowMs}
+              />
 
               {/* Feedback Directory: By Logo, By Member, General */}
               <FeedbackDirectory analytics={analytics} />
@@ -624,7 +602,7 @@ export function AdminResultsFeedbackPage({
       {/* Shared Immersive Art Viewer when Admin clicks a logo thumbnail in the results chart */}
       <FullScreenImageViewer
         option={previewOption}
-        options={snapshot?.options}
+        options={viewerOptions}
         initialImageIndex={previewImageIdx}
         exhibitionMode
         onClose={() => setPreviewOption(null)}
