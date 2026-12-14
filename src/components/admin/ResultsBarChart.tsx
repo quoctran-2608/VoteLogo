@@ -41,6 +41,7 @@ export function ResultsBarChart({
     maxSupportCount,
     maxTotalPoints,
     maxFavoriteCount,
+    mixedMethodStats,
   } = analytics;
 
   const [sortMode, setSortMode] = useState<ChartSortMode>('primary');
@@ -95,6 +96,18 @@ export function ResultsBarChart({
                 Tổng tỷ lệ các phương án có thể vượt 100%
                 {hasRankedBallots
                   ? ` (hiện tại: ${formatPercentVi(sumOfSupportPercentages)})`
+                  : ''}
+                .
+              </>
+            )}
+            {mixedMethodStats.legacySingleChoiceBallotCount > 0 && (
+              <>
+                {' '}
+                Gồm {mixedMethodStats.legacySingleChoiceBallotCount} phiếu cũ
+                gửi trước khi mở rộng phương thức
+                {votingMethod === 'multiple_with_favorite' &&
+                mixedMethodStats.inferredFavoriteBallotCount > 0
+                  ? ` (${mixedMethodStats.inferredFavoriteBallotCount} lượt ưu tiên nhất được diễn giải tương thích từ phiếu chọn 1 cũ, ${mixedMethodStats.explicitFavoriteBallotCount} lượt xác nhận trực tiếp)`
                   : ''}
                 .
               </>
@@ -403,7 +416,11 @@ export function ResultsBarChart({
                               {row.favoriteCount} lượt
                             </strong>{' '}
                             <span className="text-[#5F665D]">
-                              ({favoriteRankText})
+                              ({favoriteRankText}
+                              {row.inferredFavoriteCount > 0
+                                ? ` · ${row.explicitFavoriteCount} trực tiếp, ${row.inferredFavoriteCount} từ phiếu chọn 1 cũ`
+                                : ''}
+                              )
                             </span>
                           </span>
                         </span>

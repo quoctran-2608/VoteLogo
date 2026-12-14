@@ -103,6 +103,16 @@ export function buildRoundExportCsv(params: {
   lines.push(encodeCsvRow(['Vòng bình chọn', `Vòng #${round.roundNumber} — ${round.name}`]));
   lines.push(encodeCsvRow(['Mã vòng', round.roundId]));
   lines.push(encodeCsvRow(['Phương thức bình chọn', VOTING_METHOD_META[round.votingMethod].label]));
+  if (round.votingMethodHistory && round.votingMethodHistory.length > 0) {
+    const latestChange =
+      round.votingMethodHistory[round.votingMethodHistory.length - 1];
+    lines.push(
+      encodeCsvRow([
+        'Lịch sử mở rộng phương thức',
+        `${VOTING_METHOD_META[latestChange.fromMethod].label} → ${VOTING_METHOD_META[latestChange.toMethod].label}${round.votingMethodChangedAtMs ? ` (${formatTimestampLabel(round.votingMethodChangedAtMs)})` : ''}`,
+      ])
+    );
+  }
   lines.push(encodeCsvRow(['Trạng thái vòng', ROUND_STATUS_LABELS[round.status]]));
   lines.push(encodeCsvRow(['Chế độ công bố', PUBLISH_MODE_META[round.publishMode].label]));
   lines.push(
@@ -160,6 +170,8 @@ export function buildRoundExportCsv(params: {
       'Lượt hạng 2 (2đ)',
       'Lượt hạng 3 (1đ)',
       'Lượt ưu tiên nhất',
+      'Ưu tiên xác nhận trực tiếp',
+      'Ưu tiên diễn giải từ phiếu chọn 1 cũ',
       'Tỷ lệ ưu tiên nhất',
       'Xếp hạng ưu tiên nhất',
       'Số góp ý riêng',
@@ -180,6 +192,12 @@ export function buildRoundExportCsv(params: {
         round.votingMethod === 'top_3_ranking' ? row.rank2Count : '',
         round.votingMethod === 'top_3_ranking' ? row.rank3Count : '',
         round.votingMethod === 'multiple_with_favorite' ? row.favoriteCount : '',
+        round.votingMethod === 'multiple_with_favorite'
+          ? row.explicitFavoriteCount
+          : '',
+        round.votingMethod === 'multiple_with_favorite'
+          ? row.inferredFavoriteCount
+          : '',
         round.votingMethod === 'multiple_with_favorite'
           ? formatPercentVi(row.favoritePercent)
           : '',
@@ -241,8 +259,17 @@ export function buildRoundExportCsv(params: {
         }
       } else if (round.votingMethod === 'multiple_with_favorite') {
         if (cell.isFavorite) {
-          optionCellValues.push('Chọn + Ưu tiên nhất');
-          selectedLabels.push(`PA ${option.code} (Ưu tiên nhất)`);
+          const isInferred = cell.favoriteSource === 'inferred_legacy_single';
+          optionCellValues.push(
+            isInferred
+              ? 'Chọn + Ưu tiên nhất (từ phiếu chọn 1 cũ)'
+              : 'Chọn + Ưu tiên nhất'
+          );
+          selectedLabels.push(
+            isInferred
+              ? `PA ${option.code} (Ưu tiên từ phiếu chọn 1 cũ)`
+              : `PA ${option.code} (Ưu tiên nhất)`
+          );
         } else if (cell.selected) {
           optionCellValues.push('Chọn');
           selectedLabels.push(`PA ${option.code}`);
@@ -330,6 +357,8 @@ export interface RoundExportJsonPayload {
       rank3Count: number;
       totalPoints: number;
       favoriteCount: number;
+      explicitFavoriteCount: number;
+      inferredFavoriteCount: number;
       favoritePercent: number;
       favoriteRank: number | null;
       isFavoriteTied: boolean;
@@ -341,8 +370,10 @@ export interface RoundExportJsonPayload {
     displayName: string;
     isHiddenMember: boolean;
     participationState: MatrixMemberRow['participationState'];
+    ballotVotingMethod: MatrixMemberRow['ballotVotingMethod'];
     selectedOptionIds: string[];
     favoriteOptionId: string;
+    favoriteSource: MatrixCell['favoriteSource'];
     top3Rankings: [string, string, string];
     logoComments: Record<string, string>;
     generalComment: string;
@@ -451,6 +482,8 @@ export function buildRoundExportJson(params: {
         rank3Count: row.rank3Count,
         totalPoints: row.totalPoints,
         favoriteCount: row.favoriteCount,
+        explicitFavoriteCount: row.explicitFavoriteCount,
+        inferredFavoriteCount: row.inferredFavoriteCount,
         favoritePercent: row.favoritePercent,
         favoriteRank: row.favoriteRank,
         isFavoriteTied: row.isFavoriteTied,
@@ -460,6 +493,7 @@ export function buildRoundExportJson(params: {
     members: matrixRows.map((row) => {
       const selectedOptionIds: string[] = [];
       let favoriteOptionId = '';
+      let favoriteSource: MatrixCell['favoriteSource'] = 'none';
       const top3Rankings: [string, string, string] = ['', '', ''];
       const logoComments: Record<string, string> = {};
 
@@ -476,7 +510,10 @@ export function buildRoundExportJson(params: {
             if (cell.top3Rank === 3) top3Rankings[2] = option.optionId;
           } else {
             if (cell.selected) selectedOptionIds.push(option.optionId);
-            if (cell.isFavorite) favoriteOptionId = option.optionId;
+            if (cell.isFavorite) {
+              favoriteOptionId = option.optionId;
+              favoriteSource = cell.favoriteSource;
+            }
           }
         }
       }
@@ -486,8 +523,10 @@ export function buildRoundExportJson(params: {
         displayName: row.displayName,
         isHiddenMember: row.isHiddenMember,
         participationState: row.participationState,
+        ballotVotingMethod: row.ballotVotingMethod,
         selectedOptionIds,
         favoriteOptionId,
+        favoriteSource,
         top3Rankings,
         logoComments,
         generalComment: row.generalComment,
@@ -736,6 +775,8 @@ export function buildAnalyticsViewFromPublished(params: {
         rank3Count: stat.rank3Count,
         totalPoints: stat.totalPoints,
         favoriteCount: stat.favoriteCount,
+        explicitFavoriteCount: stat.favoriteCount,
+        inferredFavoriteCount: 0,
         favoritePercent: stat.favoritePercent,
         favoriteRank: stat.favoriteRank,
         isFavoriteTied: stat.isFavoriteTied,
@@ -816,6 +857,7 @@ export function buildAnalyticsViewFromPublished(params: {
             optionId: option.optionId,
             selected,
             isFavorite,
+            favoriteSource: isFavorite ? 'explicit' : 'none',
             top3Rank,
             top3Points,
             comment,
@@ -827,6 +869,7 @@ export function buildAnalyticsViewFromPublished(params: {
           displayName: row.displayName,
           isHiddenMember: row.isHiddenMember,
           participationState: row.participationState,
+          ballotVotingMethod: null,
           cellsByOptionId,
           generalComment: row.generalComment,
           logoCommentCount,
@@ -895,6 +938,11 @@ export function buildAnalyticsViewFromPublished(params: {
     maxSupportCount: summaryDoc.maxSupportCount,
     maxTotalPoints: summaryDoc.maxTotalPoints,
     maxFavoriteCount: summaryDoc.maxFavoriteCount,
+    mixedMethodStats: {
+      legacySingleChoiceBallotCount: 0,
+      inferredFavoriteBallotCount: 0,
+      explicitFavoriteBallotCount: 0,
+    },
     matrixRows,
     feedbackByLogo,
     allLogoFeedback,

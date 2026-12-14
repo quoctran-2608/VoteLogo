@@ -6,6 +6,10 @@ import type {
   VotingMethod,
   VotingRoundRecord,
 } from '../types';
+import {
+  resolveBallotEffectiveFavorite,
+  type EffectiveFavoriteSource,
+} from './votingMethodUpgrade';
 
 export interface RoundSummaryMetrics {
   /** Total active members currently listed in the organization */
@@ -50,8 +54,12 @@ export interface OptionAnalyticsRow {
   rank2Count: number;
   rank3Count: number;
   totalPoints: number;
-  /** Independent favorite metric for multiple_with_favorite */
+  /** Independent favorite metric for multiple_with_favorite (explicit + backward-compatible inferred) */
   favoriteCount: number;
+  /** Favorites directly confirmed by members under multiple_with_favorite */
+  explicitFavoriteCount: number;
+  /** Favorites backward-compatibly interpreted from legacy single_choice ballots */
+  inferredFavoriteCount: number;
   favoritePercent: number;
   /** Competition rank (1, 1, 3...) strictly based on favoriteCount. null when no votes */
   favoriteRank: number | null;
@@ -65,6 +73,8 @@ export interface MatrixCell {
   optionId: string;
   selected: boolean;
   isFavorite: boolean;
+  /** Distinguishes explicitly confirmed favorite vs backward-compatibly inferred from legacy single_choice */
+  favoriteSource: EffectiveFavoriteSource;
   /** 1, 2, or 3 for top_3_ranking; null otherwise */
   top3Rank: 1 | 2 | 3 | null;
   /** 3, 2, or 1 points for top_3_ranking; 0 otherwise */
@@ -77,6 +87,8 @@ export interface MatrixMemberRow {
   displayName: string;
   isHiddenMember: boolean;
   participationState: ParticipationState;
+  /** Original votingMethod stored on this member's ballot (null if not_participated or unavailable) */
+  ballotVotingMethod: VotingMethod | null;
   cellsByOptionId: Record<string, MatrixCell>;
   generalComment: string;
   logoCommentCount: number;
@@ -155,6 +167,12 @@ export interface RoundAnalyticsResult {
   maxSupportCount: number;
   maxTotalPoints: number;
   maxFavoriteCount: number;
+  /** Transparency summary when a round contains mixed ballots from before and after a method expansion */
+  mixedMethodStats: {
+    legacySingleChoiceBallotCount: number;
+    inferredFavoriteBallotCount: number;
+    explicitFavoriteBallotCount: number;
+  };
   /** Voting matrix rows: all active members + any hidden members who submitted a ballot */
   matrixRows: MatrixMemberRow[];
   /** Feedback grouped by logo option (only options with >= 1 comment, in fixed option order) */
@@ -224,23 +242,27 @@ function assignCompetitionRanks(
 
 function resolveCommentSelectionContext(
   ballot: BallotRecord,
-  optionId: string
+  optionId: string,
+  roundVotingMethod: VotingMethod
 ): CommentSelectionContext {
   if (ballot.participationState === 'comment_only') return 'comment_only';
   if (ballot.participationState === 'none_suitable') return 'none_suitable';
 
-  if (ballot.votingMethod === 'top_3_ranking') {
+  if (roundVotingMethod === 'top_3_ranking') {
     if (ballot.top3Rankings[0] === optionId) return 'rank_1';
     if (ballot.top3Rankings[1] === optionId) return 'rank_2';
     if (ballot.top3Rankings[2] === optionId) return 'rank_3';
     return 'not_selected';
   }
 
-  if (
-    ballot.votingMethod === 'multiple_with_favorite' &&
-    ballot.favoriteOptionId === optionId
-  ) {
-    return 'favorite';
+  if (roundVotingMethod === 'multiple_with_favorite') {
+    const resolvedFav = resolveBallotEffectiveFavorite(
+      ballot,
+      roundVotingMethod
+    );
+    if (resolvedFav.favoriteOptionId === optionId) {
+      return 'favorite';
+    }
   }
 
   if (ballot.selectedOptionIds.includes(optionId)) {
@@ -367,13 +389,19 @@ export function computeRoundAnalytics(params: {
     generalCommentsCount,
   };
 
-  // 5. Tally per-option metrics (each member has equal weight = 1)
+  // 5. Tally per-option metrics (each member has equal weight = 1; never drop ballots with older votingMethod)
   const supportCounts = new Map<string, number>();
   const rank1Counts = new Map<string, number>();
   const rank2Counts = new Map<string, number>();
   const rank3Counts = new Map<string, number>();
   const favoriteCounts = new Map<string, number>();
+  const explicitFavoriteCounts = new Map<string, number>();
+  const inferredFavoriteCounts = new Map<string, number>();
   const optionCommentCounts = new Map<string, number>();
+
+  let legacySingleChoiceBallotCount = 0;
+  let inferredFavoriteBallotCount = 0;
+  let explicitFavoriteBallotCount = 0;
 
   for (const opt of sortedOptions) {
     supportCounts.set(opt.optionId, 0);
@@ -381,10 +409,19 @@ export function computeRoundAnalytics(params: {
     rank2Counts.set(opt.optionId, 0);
     rank3Counts.set(opt.optionId, 0);
     favoriteCounts.set(opt.optionId, 0);
+    explicitFavoriteCounts.set(opt.optionId, 0);
+    inferredFavoriteCounts.set(opt.optionId, 0);
     optionCommentCounts.set(opt.optionId, 0);
   }
 
   for (const ballot of uniqueBallots) {
+    if (
+      votingMethod !== 'single_choice' &&
+      ballot.votingMethod === 'single_choice'
+    ) {
+      legacySingleChoiceBallotCount += 1;
+    }
+
     // Count per-logo comments regardless of whether logo was selected
     for (const [optId, rawText] of Object.entries(ballot.logoComments || {})) {
       if (optionById.has(optId) && rawText.trim().length > 0) {
@@ -424,16 +461,34 @@ export function computeRoundAnalytics(params: {
         }
       }
 
-      if (
-        votingMethod === 'multiple_with_favorite' &&
-        ballot.favoriteOptionId &&
-        optionById.has(ballot.favoriteOptionId) &&
-        uniqueSelected.includes(ballot.favoriteOptionId)
-      ) {
-        favoriteCounts.set(
-          ballot.favoriteOptionId,
-          (favoriteCounts.get(ballot.favoriteOptionId) ?? 0) + 1
+      if (votingMethod === 'multiple_with_favorite') {
+        const resolvedFav = resolveBallotEffectiveFavorite(
+          ballot,
+          votingMethod
         );
+        if (
+          resolvedFav.favoriteOptionId &&
+          optionById.has(resolvedFav.favoriteOptionId) &&
+          uniqueSelected.includes(resolvedFav.favoriteOptionId)
+        ) {
+          favoriteCounts.set(
+            resolvedFav.favoriteOptionId,
+            (favoriteCounts.get(resolvedFav.favoriteOptionId) ?? 0) + 1
+          );
+          if (resolvedFav.source === 'inferred_legacy_single') {
+            inferredFavoriteBallotCount += 1;
+            inferredFavoriteCounts.set(
+              resolvedFav.favoriteOptionId,
+              (inferredFavoriteCounts.get(resolvedFav.favoriteOptionId) ?? 0) + 1
+            );
+          } else if (resolvedFav.source === 'explicit') {
+            explicitFavoriteBallotCount += 1;
+            explicitFavoriteCounts.set(
+              resolvedFav.favoriteOptionId,
+              (explicitFavoriteCounts.get(resolvedFav.favoriteOptionId) ?? 0) + 1
+            );
+          }
+        }
       }
     }
   }
@@ -471,6 +526,8 @@ export function computeRoundAnalytics(params: {
     const rank3Count = rank3Counts.get(opt.optionId) ?? 0;
     const totalPoints = rank1Count * 3 + rank2Count * 2 + rank3Count * 1;
     const favoriteCount = favoriteCounts.get(opt.optionId) ?? 0;
+    const explicitFavoriteCount = explicitFavoriteCounts.get(opt.optionId) ?? 0;
+    const inferredFavoriteCount = inferredFavoriteCounts.get(opt.optionId) ?? 0;
 
     const primaryInfo = primaryRankMap.get(opt.optionId) ?? {
       rank: null,
@@ -492,6 +549,8 @@ export function computeRoundAnalytics(params: {
       rank3Count,
       totalPoints,
       favoriteCount,
+      explicitFavoriteCount,
+      inferredFavoriteCount,
       favoritePercent: roundPercent(favoriteCount, supportDenominator),
       favoriteRank: favoriteInfo.rank,
       isFavoriteTied: favoriteInfo.isTied,
@@ -585,12 +644,18 @@ export function computeRoundAnalytics(params: {
     const cellsByOptionId: Record<string, MatrixCell> = {};
     let logoCommentCount = 0;
 
+    const resolvedFavorite =
+      ballot && ballot.participationState === 'voted'
+        ? resolveBallotEffectiveFavorite(ballot, votingMethod)
+        : { favoriteOptionId: '', source: 'none' as EffectiveFavoriteSource };
+
     for (const opt of sortedOptions) {
       const rawComment = ballot?.logoComments?.[opt.optionId]?.trim() ?? '';
       if (rawComment.length > 0) logoCommentCount += 1;
 
       let selected = false;
       let isFavorite = false;
+      let favoriteSource: EffectiveFavoriteSource = 'none';
       let top3Rank: 1 | 2 | 3 | null = null;
       let top3Points = 0;
 
@@ -614,7 +679,8 @@ export function computeRoundAnalytics(params: {
           isFavorite =
             votingMethod === 'multiple_with_favorite' &&
             selected &&
-            ballot.favoriteOptionId === opt.optionId;
+            resolvedFavorite.favoriteOptionId === opt.optionId;
+          favoriteSource = isFavorite ? resolvedFavorite.source : 'none';
         }
       }
 
@@ -622,6 +688,7 @@ export function computeRoundAnalytics(params: {
         optionId: opt.optionId,
         selected,
         isFavorite,
+        favoriteSource,
         top3Rank,
         top3Points,
         comment: rawComment,
@@ -637,6 +704,7 @@ export function computeRoundAnalytics(params: {
       displayName: entry.displayName,
       isHiddenMember: entry.isHiddenMember,
       participationState,
+      ballotVotingMethod: ballot?.votingMethod ?? null,
       cellsByOptionId,
       generalComment,
       logoCommentCount,
@@ -682,7 +750,8 @@ export function computeRoundAnalytics(params: {
 
       const selectionContext = resolveCommentSelectionContext(
         ballot,
-        opt.optionId
+        opt.optionId,
+        votingMethod
       );
 
       const item: LogoFeedbackItem = {
@@ -743,6 +812,11 @@ export function computeRoundAnalytics(params: {
     maxSupportCount,
     maxTotalPoints,
     maxFavoriteCount,
+    mixedMethodStats: {
+      legacySingleChoiceBallotCount,
+      inferredFavoriteBallotCount,
+      explicitFavoriteBallotCount,
+    },
     matrixRows,
     feedbackByLogo,
     allLogoFeedback,

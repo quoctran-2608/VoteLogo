@@ -23,6 +23,7 @@ import type {
   VotingRoundRecord,
 } from '../../types';
 import { computeRoundAnalytics } from '../../utils/resultsAnalytics';
+import { getLatestMethodChangeEntry } from '../../utils/votingMethodUpgrade';
 import {
   formatDeadlineLabel,
   formatTimestampLabel,
@@ -391,42 +392,74 @@ export function AdminResultsFeedbackPage({
             </div>
 
             {selectedRound && (
-              <div className="pt-3 border-t border-[#E2DDD0] flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#5F665D]">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span className="font-semibold text-[#232924]">
-                    {VOTING_METHOD_META[selectedRound.votingMethod].label}
-                    {selectedRound.maxSelections !== null &&
-                    (selectedRound.votingMethod === 'multiple_choice' ||
-                      selectedRound.votingMethod === 'multiple_with_favorite')
-                      ? ` (tối đa ${selectedRound.maxSelections})`
-                      : ''}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={
-                      selectedRound.status === 'open'
-                        ? 'text-[#2E6B55] font-semibold'
-                        : ''
-                    }
-                  >
-                    {ROUND_STATUS_LABELS[selectedRound.status]}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-medium text-[#232924]">
-                    {PUBLISH_MODE_META[selectedRound.publishMode].shortLabel}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
-                    {formatDeadlineLabel(selectedRound.deadlineAtMs)}
-                  </span>
+              <div className="pt-3 border-t border-[#E2DDD0] space-y-2 text-xs text-[#5F665D]">
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="font-semibold text-[#232924]">
+                      {VOTING_METHOD_META[selectedRound.votingMethod].label}
+                      {selectedRound.maxSelections !== null &&
+                      (selectedRound.votingMethod === 'multiple_choice' ||
+                        selectedRound.votingMethod === 'multiple_with_favorite')
+                        ? ` (tối đa ${selectedRound.maxSelections})`
+                        : ''}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={
+                        selectedRound.status === 'open'
+                          ? 'text-[#2E6B55] font-semibold'
+                          : ''
+                      }
+                    >
+                      {ROUND_STATUS_LABELS[selectedRound.status]}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-medium text-[#232924]">
+                      {PUBLISH_MODE_META[selectedRound.publishMode].shortLabel}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarClock
+                        className="w-3.5 h-3.5"
+                        aria-hidden="true"
+                      />
+                      {formatDeadlineLabel(selectedRound.deadlineAtMs)}
+                    </span>
+                  </div>
+
+                  {snapshot?.fetchedAtMs && (
+                    <span className="tabular-nums">
+                      Tính toán lúc {formatTimestampLabel(snapshot.fetchedAtMs)}
+                    </span>
+                  )}
                 </div>
 
-                {snapshot?.fetchedAtMs && (
-                  <span className="tabular-nums">
-                    Tính toán lúc {formatTimestampLabel(snapshot.fetchedAtMs)}
-                  </span>
-                )}
+                {(() => {
+                  const latestChange =
+                    getLatestMethodChangeEntry(selectedRound);
+                  if (!latestChange) return null;
+                  const inferredCount =
+                    analytics?.mixedMethodStats.inferredFavoriteBallotCount ??
+                    0;
+                  return (
+                    <div className="text-[#2E6B55] leading-relaxed">
+                      Lịch sử mở rộng phương thức:{' '}
+                      <strong>
+                        {VOTING_METHOD_META[latestChange.fromMethod].shortLabel}
+                      </strong>{' '}
+                      →{' '}
+                      <strong>
+                        {VOTING_METHOD_META[latestChange.toMethod].shortLabel}
+                      </strong>
+                      {latestChange.changedAtMs > 0
+                        ? ` (${formatTimestampLabel(latestChange.changedAtMs)})`
+                        : ''}
+                      {inferredCount > 0
+                        ? ` · Đang bảo toàn ${inferredCount} phiếu cũ (tự hiểu 1 lựa chọn cũ là ưu tiên, tách biệt với phiếu mới).`
+                        : ' · Toàn bộ phiếu cũ vẫn được bảo toàn trong thống kê.'}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </Card>

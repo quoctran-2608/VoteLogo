@@ -32,12 +32,19 @@ import type {
 } from '../../types';
 import {
   formatDeadlineLabel,
+  formatTimestampLabel,
   ROUND_INSTRUCTIONS_MAX,
   ROUND_NAME_MAX,
   ROUND_STATUS_LABELS,
   toDateTimeLocalValue,
   VOTING_METHOD_META,
 } from '../../utils/validation';
+import {
+  canExpandRoundVotingConfig,
+  getCompatiblePostResponseMethods,
+  getLatestMethodChangeEntry,
+  validatePostResponseMethodUpgrade,
+} from '../../utils/votingMethodUpgrade';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
@@ -95,6 +102,18 @@ export function ProjectRoundsManager({
   } | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
 
+  // Post-response compatible voting method / limit expansion confirmation modal
+  const [pendingUpgradeConfirm, setPendingUpgradeConfirm] = useState<{
+    round: VotingRoundRecord;
+    name: string;
+    instructions: string;
+    votingMethod: VotingMethod;
+    maxSelections: number | null;
+    deadlineAtMs: number | null;
+    isMethodChange: boolean;
+    isLimitIncrease: boolean;
+  } | null>(null);
+
   useEffect(() => {
     if (!authReady || !user || !isAuthorizedAdmin) return;
     setLoading(true);
@@ -141,6 +160,48 @@ export function ProjectRoundsManager({
     setIsModalOpen(true);
   };
 
+  const commitRoundUpdate = async (
+    targetRound: VotingRoundRecord,
+    payload: {
+      name: string;
+      instructions: string;
+      votingMethod: VotingMethod;
+      maxSelections: number | null;
+      deadlineAtMs: number | null;
+    }
+  ) => {
+    if (!user) return;
+    setIsSaving(true);
+    setFormError(null);
+    try {
+      const res = await updateVotingRoundDetailsByAdmin(
+        project,
+        targetRound,
+        payload,
+        user.uid
+      );
+      if (!res.ok) {
+        setFormError(res.error);
+        setPendingUpgradeConfirm(null);
+        return;
+      }
+      setFeedbackNotice(
+        res.methodExpanded
+          ? `Đã mở rộng phương thức bình chọn cho “${payload.name.trim()}”. Toàn bộ phiếu và góp ý trước đó vẫn được bảo toàn nguyên vẹn.`
+          : `Đã cập nhật cấu hình vòng “${payload.name.trim()}”.`
+      );
+      setPendingUpgradeConfirm(null);
+      setIsModalOpen(false);
+    } catch {
+      setFormError(
+        'Không thể lưu cấu hình vòng bình chọn lên Firestore. Vui lòng kiểm tra trạng thái vòng và quyền quản trị.'
+      );
+      setPendingUpgradeConfirm(null);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
     if (!user) return;
@@ -175,46 +236,68 @@ export function ProjectRoundsManager({
       maxSelections = parsedLimit;
     }
 
+    if (editingRound) {
+      if (editingRound.hasResponses) {
+        const upgradeCheck = validatePostResponseMethodUpgrade({
+          roundStatus: editingRound.status,
+          prevMethod: editingRound.votingMethod,
+          prevMaxSelections: editingRound.maxSelections ?? null,
+          nextMethod: draftMethod,
+          nextMaxSelections: maxSelections,
+        });
+        if (!upgradeCheck.allowed) {
+          setFormError(
+            upgradeCheck.reason ??
+              'Không hỗ trợ chuyển đổi phương thức này sau khi vòng đã có phiếu.'
+          );
+          return;
+        }
+        if (upgradeCheck.isMethodOrLimitChange) {
+          setPendingUpgradeConfirm({
+            round: editingRound,
+            name: draftName,
+            instructions: draftInstructions,
+            votingMethod: draftMethod,
+            maxSelections,
+            deadlineAtMs,
+            isMethodChange: upgradeCheck.isMethodChange,
+            isLimitIncrease: upgradeCheck.isLimitIncrease,
+          });
+          return;
+        }
+      }
+
+      await commitRoundUpdate(editingRound, {
+        name: draftName,
+        instructions: draftInstructions,
+        votingMethod: draftMethod,
+        maxSelections,
+        deadlineAtMs,
+      });
+      return;
+    }
+
     setIsSaving(true);
     try {
-      if (editingRound) {
-        const res = await updateVotingRoundDetailsByAdmin(
-          project,
-          editingRound,
-          {
-            name: draftName,
-            instructions: draftInstructions,
-            votingMethod: draftMethod,
-            maxSelections,
-            deadlineAtMs,
-          }
-        );
-        if (!res.ok) {
-          setFormError(res.error);
-          return;
-        }
-        setFeedbackNotice(`Đã cập nhật cấu hình vòng “${draftName.trim()}”.`);
-      } else {
-        const res = await createVotingRoundByAdmin(
-          project,
-          {
-            name: draftName,
-            instructions: draftInstructions,
-            votingMethod: draftMethod,
-            maxSelections,
-            deadlineAtMs,
-          },
-          rounds,
-          user.uid
-        );
-        if (!res.ok) {
-          setFormError(res.error);
-          return;
-        }
-        setFeedbackNotice(
-          `Đã tạo vòng mới “${draftName.trim()}” ở trạng thái Bản nháp.`
-        );
+      const res = await createVotingRoundByAdmin(
+        project,
+        {
+          name: draftName,
+          instructions: draftInstructions,
+          votingMethod: draftMethod,
+          maxSelections,
+          deadlineAtMs,
+        },
+        rounds,
+        user.uid
+      );
+      if (!res.ok) {
+        setFormError(res.error);
+        return;
       }
+      setFeedbackNotice(
+        `Đã tạo vòng mới “${draftName.trim()}” ở trạng thái Bản nháp.`
+      );
       setIsModalOpen(false);
     } catch {
       setFormError(
@@ -503,6 +586,9 @@ export function ProjectRoundsManager({
               !round.hasResponses && round.status === 'gallery';
             const hasValidOptions = round.validOptionCount >= 1;
 
+            const latestMethodChange = getLatestMethodChangeEntry(round);
+            const canExpandRound = canExpandRoundVotingConfig(round);
+
             return (
               <Card key={round.roundId} padding="md" className="space-y-4">
                 <div className="space-y-2.5 min-w-0">
@@ -540,7 +626,9 @@ export function ProjectRoundsManager({
                         <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1 font-medium text-[#2E6B55]">
                           <Lock className="w-3 h-3" />
-                          Đã có phản hồi (Khóa cấu hình)
+                          {canExpandRound
+                            ? 'Đã có phản hồi (Mở rộng tương thích)'
+                            : 'Đã có phản hồi (Khóa cấu hình)'}
                         </span>
                       </>
                     )}
@@ -568,6 +656,16 @@ export function ProjectRoundsManager({
                     {round.clonedFromRoundId && (
                       <span>
                         · Nhân bản từ vòng trước (tái sử dụng URL ảnh gốc)
+                      </span>
+                    )}
+                    {latestMethodChange && (
+                      <span className="text-[#2E6B55]">
+                        · Mở rộng phương thức:{' '}
+                        {VOTING_METHOD_META[latestMethodChange.fromMethod].shortLabel}{' '}
+                        → {VOTING_METHOD_META[latestMethodChange.toMethod].shortLabel}
+                        {latestMethodChange.changedAtMs > 0
+                          ? ` (${formatTimestampLabel(latestMethodChange.changedAtMs)})`
+                          : ''}
                       </span>
                     )}
                   </div>
@@ -768,58 +866,114 @@ export function ProjectRoundsManager({
             onChange={(event) => setDraftName(event.target.value)}
           />
 
-          {editingRound?.hasResponses && (
-            <div className="rounded-lg border border-[#2E6B55]/30 bg-[#EAF3EE] px-3.5 py-3 text-xs text-[#232924] leading-relaxed flex items-start gap-2.5">
-              <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
-              <div>
-                <strong>Vòng này đã có phiếu / góp ý của thành viên.</strong>{' '}
-                Phương thức bình chọn và giới hạn lựa chọn đã được khóa để bảo
-                toàn phiếu cũ (kiểm tra bởi Firestore Security Rules). Bạn vẫn
-                có thể sửa tên vòng, hướng dẫn, thời hạn, thêm phương án logo
-                mới, đổi vị trí hiển thị và bổ sung ảnh biến thể cho các phương
-                án hiện có; nếu cần thay đổi phương thức bình chọn hoặc xóa
-                phương án cũ, hãy nhân bản sang vòng mới.
-              </div>
-            </div>
-          )}
+          {(() => {
+            const compatibleMethods = editingRound
+              ? getCompatiblePostResponseMethods(editingRound)
+              : VOTING_METHOD_KEYS;
+            const canExpandThisRound = editingRound
+              ? canExpandRoundVotingConfig(editingRound)
+              : false;
+            const isMethodSelectLocked =
+              Boolean(editingRound?.hasResponses) &&
+              compatibleMethods.length <= 1;
+            const isMaxSelectionsLocked = Boolean(
+              editingRound?.hasResponses &&
+                (editingRound.status !== 'open' ||
+                  ((editingRound.votingMethod === 'multiple_choice' ||
+                    editingRound.votingMethod === 'multiple_with_favorite') &&
+                    editingRound.maxSelections === null))
+            );
+            const limitHelperText =
+              editingRound?.hasResponses &&
+              editingRound.votingMethod === draftMethod &&
+              editingRound.maxSelections !== null
+                ? `Vòng đã có phiếu: chỉ có thể tăng giới hạn lên lớn hơn ${editingRound.maxSelections} hoặc để trống (không giới hạn).`
+                : isMaxSelectionsLocked &&
+                    editingRound?.hasResponses &&
+                    editingRound.maxSelections === null
+                  ? 'Vòng đang không giới hạn số lượng chọn nên không thể thu hẹp giới hạn sau khi đã có phiếu.'
+                  : 'Nhập số nguyên từ 1 đến 50 để giới hạn số phương án mỗi thành viên được chọn trong vòng này.';
 
-          <div className="space-y-2">
-            <Select
-              id="round-method-select"
-              label="Phương thức bình chọn"
-              value={draftMethod}
-              disabled={Boolean(editingRound?.hasResponses)}
-              onChange={(event) =>
-                setDraftMethod(event.target.value as VotingMethod)
-              }
-            >
-              {VOTING_METHOD_KEYS.map((key, idx) => (
-                <option key={key} value={key}>
-                  {idx + 1}. {VOTING_METHOD_META[key].label}
-                </option>
-              ))}
-            </Select>
-            <p className="text-xs text-[#5F665D]">
-              {VOTING_METHOD_META[draftMethod].description}
-            </p>
-          </div>
+            return (
+              <>
+                {editingRound?.hasResponses && (
+                  <div className="rounded-lg border border-[#2E6B55]/30 bg-[#EAF3EE] px-3.5 py-3 text-xs text-[#232924] leading-relaxed flex items-start gap-2.5">
+                    <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
+                    <div>
+                      <strong>
+                        Vòng này đã có phiếu / góp ý của thành viên.
+                      </strong>{' '}
+                      {canExpandThisRound ? (
+                        <>
+                          Hệ thống cho phép{' '}
+                          <strong>mở rộng phương thức tương thích</strong> (từ
+                          Chọn một logo sang Chọn nhiều logo hoặc Chọn nhiều &amp;
+                          Ưu tiên nhất, hoặc tăng giới hạn số lượng chọn) mà
+                          không làm mất hay thay đổi các phiếu cũ. Không hỗ trợ
+                          chuyển ngược hoặc chuyển sang Xếp hạng Top 3.
+                        </>
+                      ) : (
+                        <>
+                          Phương thức bình chọn hiện tại không thể thu hẹp hoặc
+                          chuyển đổi ngược để bảo toàn phiếu cũ (kiểm tra bởi
+                          Firestore Security Rules). Bạn vẫn có thể sửa tên
+                          vòng, hướng dẫn, thời hạn; nếu cần đổi phương thức
+                          hoàn toàn, hãy nhân bản sang vòng mới.
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
 
-          {(draftMethod === 'multiple_choice' ||
-            draftMethod === 'multiple_with_favorite') && (
-            <Input
-              id="round-max-selections-input"
-              type="number"
-              min={1}
-              max={50}
-              step={1}
-              disabled={Boolean(editingRound?.hasResponses)}
-              label="Giới hạn số logo được chọn (tùy chọn)"
-              placeholder="Để trống nếu không giới hạn số lượng"
-              helperText="Nhập số nguyên từ 1 đến 50 để giới hạn số phương án mỗi thành viên được chọn trong vòng này."
-              value={draftMaxSelections}
-              onChange={(event) => setDraftMaxSelections(event.target.value)}
-            />
-          )}
+                <div className="space-y-2">
+                  <Select
+                    id="round-method-select"
+                    label="Phương thức bình chọn"
+                    value={draftMethod}
+                    disabled={isMethodSelectLocked}
+                    onChange={(event) =>
+                      setDraftMethod(event.target.value as VotingMethod)
+                    }
+                  >
+                    {compatibleMethods.map((key) => {
+                      const idx = VOTING_METHOD_KEYS.indexOf(key);
+                      const isCurrent = editingRound?.votingMethod === key;
+                      return (
+                        <option key={key} value={key}>
+                          {idx + 1}. {VOTING_METHOD_META[key].label}
+                          {editingRound?.hasResponses && isCurrent
+                            ? ' (Hiện tại)'
+                            : ''}
+                        </option>
+                      );
+                    })}
+                  </Select>
+                  <p className="text-xs text-[#5F665D]">
+                    {VOTING_METHOD_META[draftMethod].description}
+                  </p>
+                </div>
+
+                {(draftMethod === 'multiple_choice' ||
+                  draftMethod === 'multiple_with_favorite') && (
+                  <Input
+                    id="round-max-selections-input"
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    disabled={isMaxSelectionsLocked}
+                    label="Giới hạn số logo được chọn (tùy chọn)"
+                    placeholder="Để trống nếu không giới hạn số lượng"
+                    helperText={limitHelperText}
+                    value={draftMaxSelections}
+                    onChange={(event) =>
+                      setDraftMaxSelections(event.target.value)
+                    }
+                  />
+                )}
+              </>
+            );
+          })()}
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -941,6 +1095,105 @@ export function ProjectRoundsManager({
                   ? 'Vòng sẽ chuyển sang trạng thái Đã đóng và ngừng hiển thị mở thưởng lãm / bình chọn. Toàn bộ dữ liệu cấu hình và lịch sử vẫn được bảo toàn.'
                   : 'Vòng sẽ chuyển sang trạng thái Đã hủy và không thể mở lại trực tiếp (bạn vẫn có thể nhân bản thành bản nháp mới bất kỳ lúc nào).'}
         </p>
+      </Modal>
+
+      {/* Modal xác nhận mở rộng phương thức bình chọn sau khi đã có phiếu */}
+      <Modal
+        isOpen={Boolean(pendingUpgradeConfirm)}
+        onClose={() => {
+          if (!isSaving) setPendingUpgradeConfirm(null);
+        }}
+        title="Xác nhận mở rộng phương thức bình chọn"
+        subtitle={pendingUpgradeConfirm?.round.name}
+        size="md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={isSaving}
+              onClick={() => setPendingUpgradeConfirm(null)}
+            >
+              Quay lại
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              isLoading={isSaving}
+              onClick={() => {
+                if (!pendingUpgradeConfirm) return;
+                void commitRoundUpdate(pendingUpgradeConfirm.round, {
+                  name: pendingUpgradeConfirm.name,
+                  instructions: pendingUpgradeConfirm.instructions,
+                  votingMethod: pendingUpgradeConfirm.votingMethod,
+                  maxSelections: pendingUpgradeConfirm.maxSelections,
+                  deadlineAtMs: pendingUpgradeConfirm.deadlineAtMs,
+                });
+              }}
+            >
+              Xác nhận mở rộng
+            </Button>
+          </>
+        }
+      >
+        {pendingUpgradeConfirm && (
+          <div className="space-y-4 text-sm text-[#232924]">
+            <p className="leading-relaxed">
+              Phương thức bình chọn sẽ được mở rộng. Các phiếu và góp ý đã gửi
+              vẫn được giữ nguyên. Thành viên có thể quay lại để bổ sung hoặc
+              chỉnh sửa lựa chọn.
+            </p>
+
+            <div className="rounded-lg border border-[#E2DDD0] bg-[#F7F5EE] p-3.5 text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[#5F665D]">Hiện tại:</span>
+                <span className="font-medium text-[#232924]">
+                  {
+                    VOTING_METHOD_META[pendingUpgradeConfirm.round.votingMethod]
+                      .label
+                  }
+                  {(pendingUpgradeConfirm.round.votingMethod ===
+                    'multiple_choice' ||
+                    pendingUpgradeConfirm.round.votingMethod ===
+                      'multiple_with_favorite') &&
+                    (pendingUpgradeConfirm.round.maxSelections !== null
+                      ? ` (tối đa ${pendingUpgradeConfirm.round.maxSelections})`
+                      : ' (không giới hạn)')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[#5F665D]">Sau khi mở rộng:</span>
+                <span className="font-semibold text-[#2E6B55]">
+                  {VOTING_METHOD_META[pendingUpgradeConfirm.votingMethod].label}
+                  {(pendingUpgradeConfirm.votingMethod === 'multiple_choice' ||
+                    pendingUpgradeConfirm.votingMethod ===
+                      'multiple_with_favorite') &&
+                    (pendingUpgradeConfirm.maxSelections !== null
+                      ? ` (tối đa ${pendingUpgradeConfirm.maxSelections})`
+                      : ' (không giới hạn)')}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-[#2E6B55]/25 bg-[#EAF3EE]/60 p-3.5 text-xs text-[#232924] leading-relaxed space-y-1">
+              <div className="font-semibold text-[#2E6B55]">
+                Lưu ý về thống kê giữa phiếu cũ và phiếu mới
+              </div>
+              <p>
+                Các phiếu đã gửi theo phương thức trước không bị chỉnh sửa hay
+                xóa.{' '}
+                {pendingUpgradeConfirm.round.votingMethod === 'single_choice' &&
+                pendingUpgradeConfirm.votingMethod === 'multiple_with_favorite'
+                  ? 'Trong bảng tổng hợp, lựa chọn duy nhất của phiếu cũ sẽ được hiểu là phương án ưu tiên nhất (hiển thị tách biệt với phiếu đã xác nhận ưu tiên trực tiếp theo phương thức mới). Các phiếu chỉ góp ý hoặc chưa chọn mẫu phù hợp không bị gán ưu tiên.'
+                  : 'Trong bảng tổng hợp, tất cả phiếu cũ và phiếu mới đều được cộng gộp đúng mẫu số thành viên tham gia, không tính trùng và không loại bỏ phiếu cũ.'}
+              </p>
+              <p className="text-[#5F665D]">
+                Lưu ý: Sau khi mở rộng, hệ thống không cho phép chuyển ngược về
+                phương thức hẹp hơn trong cùng vòng này.
+              </p>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

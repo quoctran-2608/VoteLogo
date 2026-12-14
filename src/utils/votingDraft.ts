@@ -12,6 +12,7 @@ import {
   LOGO_COMMENT_MAX,
   MAX_LOGO_COMMENTS_PER_BALLOT,
 } from './validation';
+import { isCompatibleDraftMethodTransition } from './votingMethodUpgrade';
 
 export const TOP3_POINTS = [3, 2, 1] as const;
 
@@ -387,7 +388,10 @@ export function reconcileDraftWithRound(
     };
   }
 
-  if (draft.votingMethod !== votingMethod) {
+  if (
+    draft.votingMethod !== votingMethod &&
+    !isCompatibleDraftMethodTransition(draft.votingMethod, votingMethod)
+  ) {
     return {
       ...createEmptyVotingDraft(draft.memberId, draft.roundId, votingMethod),
       logoComments: cleanComments,
@@ -434,12 +438,20 @@ export function reconcileDraftWithRound(
         ? deduped.slice(0, maxSelections)
         : deduped;
 
+  const inferredSingleFavorite =
+    draft.votingMethod === 'single_choice' &&
+    votingMethod === 'multiple_with_favorite' &&
+    !draft.favoriteOptionId &&
+    capped.length === 1
+      ? capped[0]
+      : null;
+
   const cleanFavorite =
     votingMethod === 'multiple_with_favorite' &&
     draft.favoriteOptionId &&
     capped.includes(draft.favoriteOptionId)
       ? draft.favoriteOptionId
-      : null;
+      : inferredSingleFavorite;
 
   return {
     ...draft,
@@ -533,16 +545,39 @@ export function hasAnyDraftContent(draft: VotingDraftState): boolean {
 
 /**
  * Hydrates an editable VotingDraftState from a same-session submitted BallotRecord.
+ * When a round was upgraded from single_choice -> multiple_with_favorite,
+ * preserves the legacy single choice as pre-selected favorite ONLY for 'voted' ballots
+ * (never for comment_only or none_suitable), without mutating the stored ballot doc.
  */
-export function hydrateDraftFromBallot(ballot: BallotRecord): VotingDraftState {
+export function hydrateDraftFromBallot(
+  ballot: BallotRecord,
+  roundVotingMethod?: VotingMethod
+): VotingDraftState {
+  const effectiveMethod =
+    roundVotingMethod &&
+    isCompatibleDraftMethodTransition(ballot.votingMethod, roundVotingMethod)
+      ? roundVotingMethod
+      : ballot.votingMethod;
+
+  const inferredLegacyFavorite =
+    effectiveMethod === 'multiple_with_favorite' &&
+    ballot.participationState === 'voted' &&
+    ballot.votingMethod === 'single_choice' &&
+    !ballot.favoriteOptionId &&
+    ballot.selectedOptionIds.length === 1
+      ? ballot.selectedOptionIds[0]
+      : null;
+
   return {
     version: 1,
     memberId: ballot.memberId,
     roundId: ballot.roundId,
-    votingMethod: ballot.votingMethod,
+    votingMethod: effectiveMethod,
     noneSelected: ballot.noneSelected,
     selectedOptionIds: [...ballot.selectedOptionIds],
-    favoriteOptionId: ballot.favoriteOptionId ? ballot.favoriteOptionId : null,
+    favoriteOptionId: ballot.favoriteOptionId
+      ? ballot.favoriteOptionId
+      : inferredLegacyFavorite,
     top3Rankings: [
       ballot.top3Rankings[0] ? ballot.top3Rankings[0] : null,
       ballot.top3Rankings[1] ? ballot.top3Rankings[1] : null,

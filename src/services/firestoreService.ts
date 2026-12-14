@@ -39,6 +39,7 @@ import type {
   RoundStatus,
   SubmittedParticipationState,
   VotingMethod,
+  VotingMethodChangeEntry,
   VotingRoundRecord,
 } from '../types';
 import {
@@ -54,6 +55,7 @@ import {
   buildOptionImageKeys,
   validateSelectiveOptionImageUpdate,
 } from '../utils/optionSelectiveLock';
+import { validatePostResponseMethodUpgrade } from '../utils/votingMethodUpgrade';
 import {
   APPROVAL_APPROVER_MAX,
   APPROVAL_DATE_MAX,
@@ -247,6 +249,50 @@ function mapApprovalDecision(raw: unknown): DesignApprovalDecision | null {
   };
 }
 
+function mapVotingMethodHistory(raw: unknown): VotingMethodChangeEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: VotingMethodChangeEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const fromMethod =
+      typeof obj.fromMethod === 'string' && VALID_VOTING_METHODS.has(obj.fromMethod)
+        ? (obj.fromMethod as VotingMethod)
+        : null;
+    const toMethod =
+      typeof obj.toMethod === 'string' && VALID_VOTING_METHODS.has(obj.toMethod)
+        ? (obj.toMethod as VotingMethod)
+        : null;
+    if (!fromMethod || !toMethod) continue;
+
+    const fromMax =
+      typeof obj.fromMaxSelections === 'number' &&
+      Number.isFinite(obj.fromMaxSelections) &&
+      obj.fromMaxSelections >= 1
+        ? Math.min(50, Math.floor(obj.fromMaxSelections))
+        : null;
+    const toMax =
+      typeof obj.toMaxSelections === 'number' &&
+      Number.isFinite(obj.toMaxSelections) &&
+      obj.toMaxSelections >= 1
+        ? Math.min(50, Math.floor(obj.toMaxSelections))
+        : null;
+
+    entries.push({
+      fromMethod,
+      toMethod,
+      fromMaxSelections: fromMax,
+      toMaxSelections: toMax,
+      changedByUid: typeof obj.changedByUid === 'string' ? obj.changedByUid : '',
+      changedAtMs:
+        typeof obj.changedAtMs === 'number' && Number.isFinite(obj.changedAtMs)
+          ? obj.changedAtMs
+          : 0,
+    });
+  }
+  return entries;
+}
+
 function mapVotingRoundDoc(
   id: string,
   projectId: string,
@@ -313,6 +359,8 @@ function mapVotingRoundDoc(
     publishMode,
     publishedAtMs: timestampToMs(data.publishedAt),
     lastContentUpdatedAtMs: timestampToMs(data.lastContentUpdatedAt),
+    votingMethodChangedAtMs: timestampToMs(data.votingMethodChangedAt),
+    votingMethodHistory: mapVotingMethodHistory(data.votingMethodHistory),
     approval: mapApprovalDecision(data.approval),
     createdByUid:
       typeof data.createdByUid === 'string' ? data.createdByUid : '',
@@ -2077,8 +2125,9 @@ export async function updateVotingRoundDetailsByAdmin(
     votingMethod: VotingMethod;
     maxSelections?: number | null;
     deadlineAtMs: number | null;
-  }
-): Promise<{ ok: true } | { ok: false; error: string }> {
+  },
+  adminUid?: string
+): Promise<{ ok: true; methodExpanded: boolean } | { ok: false; error: string }> {
   const name = normalizeDisplayName(input.name);
   const instructions = input.instructions.trim().slice(0, ROUND_INSTRUCTIONS_MAX);
 
@@ -2100,18 +2149,26 @@ export async function updateVotingRoundDetailsByAdmin(
       ? Math.min(50, Math.floor(input.maxSelections))
       : null;
 
-  // Stage 06 Response Lock: Once responses exist, votingMethod & maxSelections are immutable
+  // Post-response selective method expansion: only compatible expansions are allowed
+  // when round.hasResponses === true, preserving all existing ballots untouched.
+  let isPostResponseMethodUpgrade = false;
   if (round.hasResponses) {
-    if (
-      input.votingMethod !== round.votingMethod ||
-      normalizedMaxSelections !== (round.maxSelections ?? null)
-    ) {
+    const upgradeCheck = validatePostResponseMethodUpgrade({
+      roundStatus: round.status,
+      prevMethod: round.votingMethod,
+      prevMaxSelections: round.maxSelections ?? null,
+      nextMethod: input.votingMethod,
+      nextMaxSelections: normalizedMaxSelections,
+    });
+    if (!upgradeCheck.allowed) {
       return {
         ok: false,
         error:
-          'Vòng này đã có phản hồi nên không thể thay đổi phương thức bình chọn hoặc giới hạn lựa chọn. Hãy nhân bản sang vòng mới nếu cần đổi cấu hình.',
+          upgradeCheck.reason ??
+          'Không hỗ trợ chuyển đổi phương thức này sau khi vòng đã có phiếu.',
       };
     }
+    isPostResponseMethodUpgrade = upgradeCheck.isMethodOrLimitChange;
   }
 
   const deadlineAt =
@@ -2122,21 +2179,49 @@ export async function updateVotingRoundDetailsByAdmin(
   const batch = writeBatch(db);
   const now = serverTimestamp();
 
-  const roundUpdatePayload: Record<string, unknown> = round.hasResponses
-    ? {
-        name,
-        instructions,
-        deadlineAt,
-        updatedAt: now,
-      }
-    : {
-        name,
-        instructions,
-        votingMethod: input.votingMethod,
-        maxSelections: normalizedMaxSelections,
-        deadlineAt,
-        updatedAt: now,
-      };
+  let roundUpdatePayload: Record<string, unknown>;
+  if (round.hasResponses && isPostResponseMethodUpgrade) {
+    const actorUid = (adminUid ?? auth.currentUser?.uid ?? '').slice(0, 128);
+    const historyEntry: VotingMethodChangeEntry = {
+      fromMethod: round.votingMethod,
+      toMethod: input.votingMethod,
+      fromMaxSelections: round.maxSelections ?? null,
+      toMaxSelections: normalizedMaxSelections,
+      changedByUid: actorUid,
+      changedAtMs: Date.now(),
+    };
+    const nextHistory = [
+      ...(round.votingMethodHistory ?? []),
+      historyEntry,
+    ].slice(-10);
+
+    roundUpdatePayload = {
+      name,
+      instructions,
+      votingMethod: input.votingMethod,
+      maxSelections: normalizedMaxSelections,
+      deadlineAt,
+      votingMethodChangedAt: now,
+      votingMethodHistory: nextHistory,
+      updatedAt: now,
+    };
+  } else if (round.hasResponses) {
+    roundUpdatePayload = {
+      name,
+      instructions,
+      deadlineAt,
+      updatedAt: now,
+    };
+  } else {
+    roundUpdatePayload = {
+      name,
+      instructions,
+      votingMethod: input.votingMethod,
+      maxSelections: normalizedMaxSelections,
+      deadlineAt,
+      updatedAt: now,
+    };
+  }
 
   batch.update(
     doc(db, 'projects', project.projectId, 'rounds', round.roundId),
@@ -2147,9 +2232,7 @@ export async function updateVotingRoundDetailsByAdmin(
   if (round.status === 'open' && project.openRoundId === round.roundId) {
     batch.update(doc(db, 'projects', project.projectId), {
       openRoundName: name,
-      openRoundMethod: round.hasResponses
-        ? round.votingMethod
-        : input.votingMethod,
+      openRoundMethod: input.votingMethod,
       roundLabel: name.slice(0, PROJECT_ROUND_MAX),
       updatedAt: now,
     });
@@ -2157,7 +2240,7 @@ export async function updateVotingRoundDetailsByAdmin(
 
   try {
     await batch.commit();
-    return { ok: true };
+    return { ok: true, methodExpanded: isPostResponseMethodUpgrade };
   } catch (error) {
     handleFirestoreError(
       error,
@@ -4251,26 +4334,38 @@ export async function submitBallotAtomically(params: {
           };
         }
 
-        const liveActiveSet = new Set(liveRound.activeOptionIds);
-        const hasOptionOrConfigMismatch =
+        const methodOrLimitChanged =
           liveRound.votingMethod !== round.votingMethod ||
-          (liveActiveSet.size > 0 &&
-            (payload.selectedOptionIds.some((id) => !liveActiveSet.has(id)) ||
-              (payload.favoriteOptionId !== '' &&
-                !liveActiveSet.has(payload.favoriteOptionId)) ||
-              payload.top3Rankings.some(
-                (id) => id !== '' && !liveActiveSet.has(id)
-              ) ||
-              Object.keys(payload.logoComments).some(
-                (id) => !liveActiveSet.has(id)
-              )));
+          (liveRound.maxSelections ?? null) !== (round.maxSelections ?? null);
 
-        if (hasOptionOrConfigMismatch) {
+        if (methodOrLimitChanged) {
           return {
             ok: false,
             code: 'permission_denied',
             error:
-              'Danh sách phương án hoặc cấu hình vòng bình chọn vừa được cập nhật. Vui lòng tải lại trang để đồng bộ và gửi lại (bản nháp của bạn vẫn được giữ nguyên).',
+              'Phương thức bình chọn hoặc giới hạn lựa chọn của vòng này vừa được mở rộng. Bản nháp lựa chọn và góp ý của quý vị vẫn được giữ nguyên — vui lòng xem lại lựa chọn theo phương thức mới rồi gửi lại.',
+          };
+        }
+
+        const liveActiveSet = new Set(liveRound.activeOptionIds);
+        const hasOptionMismatch =
+          liveActiveSet.size > 0 &&
+          (payload.selectedOptionIds.some((id) => !liveActiveSet.has(id)) ||
+            (payload.favoriteOptionId !== '' &&
+              !liveActiveSet.has(payload.favoriteOptionId)) ||
+            payload.top3Rankings.some(
+              (id) => id !== '' && !liveActiveSet.has(id)
+            ) ||
+            Object.keys(payload.logoComments).some(
+              (id) => !liveActiveSet.has(id)
+            ));
+
+        if (hasOptionMismatch) {
+          return {
+            ok: false,
+            code: 'permission_denied',
+            error:
+              'Danh sách phương án logo của vòng bình chọn vừa được cập nhật. Vui lòng tải lại trang để đồng bộ và gửi lại (bản nháp của quý vị vẫn được giữ nguyên).',
           };
         }
 

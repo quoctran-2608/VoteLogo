@@ -63,6 +63,7 @@ import {
   hasOptionNewImages,
   isNewlyAddedOptionSinceVote,
 } from '../../utils/optionSelectiveLock';
+import { hasVotingMethodExpandedSinceLastVote } from '../../utils/votingMethodUpgrade';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
@@ -143,6 +144,14 @@ export function LogoGalleryPage({
     status: SubmittedParticipationState;
     replacedExisting: boolean;
   } | null>(null);
+  const [liveMethodChangedNotice, setLiveMethodChangedNotice] = useState<
+    string | null
+  >(null);
+  const prevRoundConfigRef = useRef<{
+    roundId: string;
+    votingMethod: VotingMethod;
+    maxSelections: number | null;
+  } | null>(null);
 
   // Clock tick for client-side deadline feedback (server enforces request.time <= deadlineAt)
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -218,8 +227,9 @@ export function LogoGalleryPage({
   }, [authReady, user, project]);
 
   // Subscribe to active options in fixed Admin order (sortOrder, then code)
+  const activeRoundId = openRound?.roundId ?? '';
   useEffect(() => {
-    if (!authReady || !user || !project || !openRound) {
+    if (!authReady || !user || !project || !activeRoundId) {
       setOptions([]);
       setOptionsLoading(false);
       setViewerState(null);
@@ -231,7 +241,7 @@ export function LogoGalleryPage({
 
     const unsubscribe = subscribeRoundActiveOptions(
       project.projectId,
-      openRound.roundId,
+      activeRoundId,
       (items) => {
         setOptions(items.filter((item) => item.images.length > 0));
         setOptionsLoading(false);
@@ -243,7 +253,7 @@ export function LogoGalleryPage({
     );
 
     return () => unsubscribe();
-  }, [authReady, user, project, openRound]);
+  }, [authReady, user, project, activeRoundId]);
 
   // Subscribe to separated participationStatus/{memberId} ONLY when round is open for voting
   useEffect(() => {
@@ -335,7 +345,10 @@ export function LogoGalleryPage({
           const localHasContent = hasAnyDraftContent(existingLocal);
           const ballotTime = ballot.updatedAtMs ?? 0;
           if (!localHasContent || existingLocal.updatedAtMs <= ballotTime) {
-            const hydrated = hydrateDraftFromBallot(ballot);
+            const hydrated = hydrateDraftFromBallot(
+              ballot,
+              openRound.votingMethod
+            );
             setDraft(hydrated);
             saveVotingDraft(hydrated);
           }
@@ -361,7 +374,40 @@ export function LogoGalleryPage({
     participationStatus,
   ]);
 
-  // Load saved local draft whenever memberId or open voting round changes
+  // Detect live mid-session method or limit expansion while member is viewing/voting
+  useEffect(() => {
+    if (!openRound || !isVotingOpen) {
+      prevRoundConfigRef.current = null;
+      setLiveMethodChangedNotice(null);
+      return;
+    }
+    const prev = prevRoundConfigRef.current;
+    if (
+      prev &&
+      prev.roundId === openRound.roundId &&
+      (prev.votingMethod !== openRound.votingMethod ||
+        prev.maxSelections !== openRound.maxSelections)
+    ) {
+      setIsSubmitModalOpen(false);
+      setSubmitError(null);
+      setLiveMethodChangedNotice(
+        'Phương thức bình chọn vừa được mở rộng. Bản nháp lựa chọn và góp ý của quý vị vẫn được giữ nguyên — vui lòng xem lại trước khi gửi.'
+      );
+    }
+    prevRoundConfigRef.current = {
+      roundId: openRound.roundId,
+      votingMethod: openRound.votingMethod,
+      maxSelections: openRound.maxSelections,
+    };
+  }, [
+    openRound?.roundId,
+    openRound?.votingMethod,
+    openRound?.maxSelections,
+    isVotingOpen,
+  ]);
+
+  // Load saved local draft whenever memberId or open voting round ID changes
+  // (Live votingMethod/maxSelections upgrades are reconciled in-place below without wiping drafts)
   useEffect(() => {
     if (!openRound || !isVotingOpen || !activeMemberId) {
       setDraft(
@@ -381,7 +427,7 @@ export function LogoGalleryPage({
     );
     setDraft(loaded);
     setDraftWarning(null);
-  }, [activeMemberId, openRound?.roundId, openRound?.votingMethod, isVotingOpen]);
+  }, [activeMemberId, openRound?.roundId, isVotingOpen]);
 
   // Reconcile draft against live active options & round settings (voting mode only)
   useEffect(() => {
@@ -506,9 +552,31 @@ export function LogoGalleryPage({
   };
 
   const handleRestoreOwnSubmittedBallot = () => {
-    if (!isVotingOpen || !ownSubmittedBallot) return;
-    const hydrated = hydrateDraftFromBallot(ownSubmittedBallot);
+    if (!isVotingOpen || !ownSubmittedBallot || !openRound) return;
+    const hydrated = hydrateDraftFromBallot(
+      ownSubmittedBallot,
+      openRound.votingMethod
+    );
     commitDraftUpdate(hydrated);
+  };
+
+  const handleReviewChoices = () => {
+    if (
+      isVotingOpen &&
+      ownSubmittedBallot &&
+      openRound &&
+      !hasAnyDraftContent(draft)
+    ) {
+      const hydrated = hydrateDraftFromBallot(
+        ownSubmittedBallot,
+        openRound.votingMethod
+      );
+      commitDraftUpdate(hydrated);
+    }
+    const gridEl = document.getElementById('voting-options-grid');
+    if (gridEl) {
+      gridEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   const optionById = useMemo(
@@ -616,6 +684,13 @@ export function LogoGalleryPage({
   );
   const hasExistingBallot = Boolean(participationStatus);
   const voterUpdatedAtMs = participationStatus?.updatedAtMs ?? null;
+  const showMethodExpandedNotice = Boolean(
+    canVoteNow &&
+      openRound &&
+      !participationLoading &&
+      hasExistingBallot &&
+      hasVotingMethodExpandedSinceLastVote(openRound, voterUpdatedAtMs)
+  );
   const showNewContentNotice = Boolean(
     canVoteNow &&
       !participationLoading &&
@@ -851,6 +926,54 @@ export function LogoGalleryPage({
           </div>
         )}
 
+      {/* Non-blocking Notice for Prior Voters When Voting Method Was Expanded */}
+      {showMethodExpandedNotice && openRound && (
+        <div
+          role="status"
+          className="rounded-2xl border border-[#B3DBC7] bg-[#EAF5EF]/95 backdrop-blur-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#174E39]"
+        >
+          <div className="flex items-start gap-2.5">
+            <Star
+              className="w-4 h-4 text-[#1F6E50] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <p className="leading-relaxed">
+              {openRound.votingMethod === 'multiple_with_favorite'
+                ? 'Phương thức bình chọn đã được mở rộng. Quý vị có thể chọn nhiều phương án logo và đánh dấu một phương án ưu tiên nhất. Phiếu trước đó vẫn được giữ nguyên.'
+                : 'Phương thức bình chọn đã được mở rộng. Quý vị có thể chọn nhiều phương án logo phù hợp. Phiếu trước đó vẫn được giữ nguyên.'}
+            </p>
+          </div>
+          {!isDeadlinePassed && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="shrink-0 self-start sm:self-center"
+              onClick={handleReviewChoices}
+            >
+              Xem lại lựa chọn
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Live Mid-Session Method Change Notice */}
+      {canVoteNow && liveMethodChangedNotice && (
+        <div
+          role="status"
+          className="rounded-2xl border border-[#B3DBC7] bg-[#EAF5EF]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#174E39]"
+        >
+          <span className="leading-relaxed">{liveMethodChangedNotice}</span>
+          <button
+            type="button"
+            onClick={() => setLiveMethodChangedNotice(null)}
+            className="text-xs font-semibold text-[#1F6E50] hover:underline shrink-0 cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       {/* Non-blocking Notice for Prior Voters When New Options or Supplemental Images Were Added */}
       {showNewContentNotice && (
         <div
@@ -934,6 +1057,7 @@ export function LogoGalleryPage({
       ) : (
         <div className="space-y-6">
           <div
+            id="voting-options-grid"
             className={
               effectiveExhibitionMode
                 ? 'grid grid-cols-1 md:grid-cols-2 gap-7 sm:gap-8'

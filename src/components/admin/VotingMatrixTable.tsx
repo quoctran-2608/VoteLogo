@@ -42,7 +42,13 @@ function getStatusTextClass(state: ParticipationState): string {
 }
 
 export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
-  const { votingMethod, optionsByFixedOrder, matrixRows, summary } = analytics;
+  const {
+    votingMethod,
+    optionsByFixedOrder,
+    matrixRows,
+    summary,
+    mixedMethodStats,
+  } = analytics;
   const [filter, setFilter] = useState<MatrixFilter>('all');
   const [memberSearch, setMemberSearch] = useState('');
   const [inspectedRow, setInspectedRow] = useState<MatrixMemberRow | null>(
@@ -342,14 +348,36 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                               <div className="inline-flex items-center justify-center gap-1">
                                 {cell.isFavorite ? (
                                   <span
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F5E7CC] text-[#6E460E] text-xs font-semibold whitespace-nowrap"
-                                    title="Đã chọn & đánh dấu Ưu tiên nhất"
+                                    className={[
+                                      'inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap',
+                                      cell.favoriteSource ===
+                                      'inferred_legacy_single'
+                                        ? 'bg-[#F7F2E6] border border-[#E5D3AE] text-[#7A541C]'
+                                        : 'bg-[#F5E7CC] text-[#6E460E]',
+                                    ].join(' ')}
+                                    title={
+                                      cell.favoriteSource ===
+                                      'inferred_legacy_single'
+                                        ? 'Ưu tiên nhất (diễn giải tương thích từ phiếu Chọn 1 logo trước khi mở rộng phương thức)'
+                                        : 'Đã chọn & xác nhận trực tiếp Ưu tiên nhất'
+                                    }
                                   >
                                     <Star
-                                      className="w-3 h-3 fill-current"
+                                      className={[
+                                        'w-3 h-3',
+                                        cell.favoriteSource ===
+                                        'inferred_legacy_single'
+                                          ? ''
+                                          : 'fill-current',
+                                      ].join(' ')}
                                       aria-hidden="true"
                                     />
-                                    <span>Ưu tiên</span>
+                                    <span>
+                                      {cell.favoriteSource ===
+                                      'inferred_legacy_single'
+                                        ? 'Ưu tiên (cũ)'
+                                        : 'Ưu tiên'}
+                                    </span>
                                   </span>
                                 ) : cell.selected ? (
                                   <span
@@ -444,7 +472,12 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
             {votingMethod === 'top_3_ranking' ? (
               <span>#1 = 3 điểm · #2 = 2 điểm · #3 = 1 điểm</span>
             ) : votingMethod === 'multiple_with_favorite' ? (
-              <span>✓ = Đã chọn · ★ Ưu tiên = Đánh dấu ưu tiên nhất</span>
+              <span>
+                ✓ = Đã chọn · ★ Ưu tiên = Xác nhận ưu tiên nhất
+                {mixedMethodStats.inferredFavoriteBallotCount > 0
+                  ? ' · ☆ Ưu tiên (cũ) = Diễn giải từ phiếu chọn 1 cũ'
+                  : ''}
+              </span>
             ) : (
               <span>✓ = Đã chọn phương án</span>
             )}
@@ -548,7 +581,10 @@ export function VotingMatrixTable({ analytics }: VotingMatrixTableProps) {
                             </span>
                             <span className="text-[#5F665D]">
                               {cell.isFavorite
-                                ? 'Ưu tiên nhất'
+                                ? cell.favoriteSource ===
+                                  'inferred_legacy_single'
+                                  ? 'Ưu tiên nhất (từ phiếu chọn 1 cũ)'
+                                  : 'Ưu tiên nhất'
                                 : cell.top3Rank !== null
                                   ? `Hạng ${cell.top3Rank}`
                                   : cell.selected

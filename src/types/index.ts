@@ -109,6 +109,16 @@ export interface ProjectRecord {
   updatedAtMs: number | null;
 }
 
+/** Minimal audit metadata entry recorded when Admin expands voting method/limit after responses */
+export interface VotingMethodChangeEntry {
+  fromMethod: VotingMethod;
+  toMethod: VotingMethod;
+  fromMaxSelections: number | null;
+  toMaxSelections: number | null;
+  changedByUid: string;
+  changedAtMs: number;
+}
+
 /** Real Firestore entity: /projects/{projectId}/rounds/{roundId} */
 export interface VotingRoundRecord {
   roundId: string;
@@ -136,6 +146,10 @@ export interface VotingRoundRecord {
   publishedAtMs: number | null;
   /** Server timestamp when Admin added a new option during an open round with responses */
   lastContentUpdatedAtMs: number | null;
+  /** Server timestamp when Admin compatibly expanded votingMethod or maxSelections after responses */
+  votingMethodChangedAtMs: number | null;
+  /** Bounded audit history (<= 10) of post-response compatible voting method/limit expansions */
+  votingMethodHistory: VotingMethodChangeEntry[];
   /** Authority design approval decision recorded by Admin */
   approval: DesignApprovalDecision | null;
   createdByUid: string;

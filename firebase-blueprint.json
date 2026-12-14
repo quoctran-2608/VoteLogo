@@ -333,6 +333,15 @@
           "format": "date-time",
           "description": "Optional server timestamp set whenever Admin adds a new option to an open round that already has responses (null otherwise)."
         },
+        "votingMethodChangedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp set whenever Admin performs a compatible post-response voting method or selection-limit expansion (null otherwise)."
+        },
+        "votingMethodHistory": {
+          "type": "array",
+          "description": "Bounded audit trail (max 10 entries) of compatible post-response voting method/limit expansions (fromMethod, toMethod, fromMaxSelections, toMaxSelections, changedByUid, changedAtMs)."
+        },
         "approval": {
           "type": "object",
           "description": "Optional authority design approval decision recorded by Admin (status: undecided|approved|revision_requested, approvedOptionId, approvedOptionCode, approvedOptionName, version, approverName, decisionDate, reason, updatedByUid, updatedAtMs)."
