@@ -192,9 +192,25 @@ export function ProjectRoundsManager({
       );
       setPendingUpgradeConfirm(null);
       setIsModalOpen(false);
-    } catch {
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : 'unknown';
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : String(error);
+      console.error('[VoteLogo] Unexpected error in commitRoundUpdate', {
+        operation: 'updateVotingRoundDetailsByAdmin',
+        code,
+        message,
+        projectId: project.projectId,
+        roundId: targetRound.roundId,
+        fields: Object.keys(payload),
+      });
       setFormError(
-        'Không thể lưu cấu hình vòng bình chọn lên Firestore. Vui lòng kiểm tra trạng thái vòng và quyền quản trị.'
+        `Không thể lưu cấu hình vòng bình chọn (mã lỗi: ${code}). Dữ liệu trong biểu mẫu vẫn được giữ nguyên — vui lòng kiểm tra Console để xem chi tiết.`
       );
       setPendingUpgradeConfirm(null);
     } finally {

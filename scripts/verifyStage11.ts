@@ -104,6 +104,8 @@ function makeRoundFixture(
     publishMode: 'private',
     publishedAtMs: null,
     lastContentUpdatedAtMs: null,
+    votingMethodChangedAtMs: null,
+    votingMethodHistory: [],
     approval: null,
     createdByUid: 'admin_uid_1',
     createdAtMs: 1_700_000_000_000,

@@ -2116,6 +2116,10 @@ export async function duplicateRoundAsDraftByAdmin(
   }
 }
 
+export type UpdateVotingRoundDetailsResult =
+  | { ok: true; methodExpanded: boolean }
+  | { ok: false; error: string; errorCode?: string };
+
 export async function updateVotingRoundDetailsByAdmin(
   project: ProjectRecord,
   round: VotingRoundRecord,
@@ -2127,13 +2131,14 @@ export async function updateVotingRoundDetailsByAdmin(
     deadlineAtMs: number | null;
   },
   adminUid?: string
-): Promise<{ ok: true; methodExpanded: boolean } | { ok: false; error: string }> {
+): Promise<UpdateVotingRoundDetailsResult> {
   const name = normalizeDisplayName(input.name);
   const instructions = input.instructions.trim().slice(0, ROUND_INSTRUCTIONS_MAX);
 
   if (name.length < ROUND_NAME_MIN || name.length > ROUND_NAME_MAX) {
     return {
       ok: false,
+      errorCode: 'validation',
       error: `Tên vòng bình chọn phải từ ${ROUND_NAME_MIN} đến ${ROUND_NAME_MAX} ký tự.`,
     };
   }
@@ -2149,26 +2154,33 @@ export async function updateVotingRoundDetailsByAdmin(
       ? Math.min(50, Math.floor(input.maxSelections))
       : null;
 
-  // Post-response selective method expansion: only compatible expansions are allowed
-  // when round.hasResponses === true, preserving all existing ballots untouched.
-  let isPostResponseMethodUpgrade = false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      errorCode: 'offline',
+      error:
+        'Thiết bị đang mất kết nối mạng. Dữ liệu biểu mẫu vẫn được giữ nguyên — vui lòng thử lưu lại khi có kết nối.',
+    };
+  }
+
+  // Pre-check client-side so invalid transitions fail immediately without a round-trip
   if (round.hasResponses) {
-    const upgradeCheck = validatePostResponseMethodUpgrade({
+    const preCheck = validatePostResponseMethodUpgrade({
       roundStatus: round.status,
       prevMethod: round.votingMethod,
       prevMaxSelections: round.maxSelections ?? null,
       nextMethod: input.votingMethod,
       nextMaxSelections: normalizedMaxSelections,
     });
-    if (!upgradeCheck.allowed) {
+    if (!preCheck.allowed) {
       return {
         ok: false,
+        errorCode: 'incompatible_upgrade',
         error:
-          upgradeCheck.reason ??
+          preCheck.reason ??
           'Không hỗ trợ chuyển đổi phương thức này sau khi vòng đã có phiếu.',
       };
     }
-    isPostResponseMethodUpgrade = upgradeCheck.isMethodOrLimitChange;
   }
 
   const deadlineAt =
@@ -2176,77 +2188,234 @@ export async function updateVotingRoundDetailsByAdmin(
       ? Timestamp.fromMillis(input.deadlineAtMs)
       : null;
 
-  const batch = writeBatch(db);
-  const now = serverTimestamp();
+  const projectRef = doc(db, 'projects', project.projectId);
+  const roundRef = doc(db, 'projects', project.projectId, 'rounds', round.roundId);
 
-  let roundUpdatePayload: Record<string, unknown>;
-  if (round.hasResponses && isPostResponseMethodUpgrade) {
-    const actorUid = (adminUid ?? auth.currentUser?.uid ?? '').slice(0, 128);
-    const historyEntry: VotingMethodChangeEntry = {
-      fromMethod: round.votingMethod,
-      toMethod: input.votingMethod,
-      fromMaxSelections: round.maxSelections ?? null,
-      toMaxSelections: normalizedMaxSelections,
-      changedByUid: actorUid,
-      changedAtMs: Date.now(),
-    };
-    const nextHistory = [
-      ...(round.votingMethodHistory ?? []),
-      historyEntry,
-    ].slice(-10);
-
-    roundUpdatePayload = {
-      name,
-      instructions,
-      votingMethod: input.votingMethod,
-      maxSelections: normalizedMaxSelections,
-      deadlineAt,
-      votingMethodChangedAt: now,
-      votingMethodHistory: nextHistory,
-      updatedAt: now,
-    };
-  } else if (round.hasResponses) {
-    roundUpdatePayload = {
-      name,
-      instructions,
-      deadlineAt,
-      updatedAt: now,
-    };
-  } else {
-    roundUpdatePayload = {
-      name,
-      instructions,
-      votingMethod: input.votingMethod,
-      maxSelections: normalizedMaxSelections,
-      deadlineAt,
-      updatedAt: now,
-    };
-  }
-
-  batch.update(
-    doc(db, 'projects', project.projectId, 'rounds', round.roundId),
-    roundUpdatePayload
-  );
-
-  // Keep parent project's denormalized open-round metadata synchronized if this round is open
-  if (round.status === 'open' && project.openRoundId === round.roundId) {
-    batch.update(doc(db, 'projects', project.projectId), {
-      openRoundName: name,
-      openRoundMethod: input.votingMethod,
-      roundLabel: name.slice(0, PROJECT_ROUND_MAX),
-      updatedAt: now,
-    });
-  }
+  let updatedRoundFields: string[] = [];
+  let updatedProjectFields: string[] = [];
+  let attemptedPostResponseUpgrade = false;
 
   try {
-    await batch.commit();
-    return { ok: true, methodExpanded: isPostResponseMethodUpgrade };
+    return await runTransaction(db, async (tx) => {
+      const [projectSnap, roundSnap] = await Promise.all([
+        tx.get(projectRef),
+        tx.get(roundRef),
+      ]);
+
+      if (!projectSnap.exists()) {
+        return {
+          ok: false as const,
+          errorCode: 'not-found',
+          error: 'Không tìm thấy dự án tương ứng trên Firestore.',
+        };
+      }
+      if (!roundSnap.exists()) {
+        return {
+          ok: false as const,
+          errorCode: 'not-found',
+          error: 'Không tìm thấy vòng bình chọn trên Firestore.',
+        };
+      }
+
+      const liveProject = mapProjectDoc(
+        projectSnap.id,
+        projectSnap.data() as Record<string, unknown>
+      );
+      const liveRound = mapVotingRoundDoc(
+        roundSnap.id,
+        project.projectId,
+        roundSnap.data() as Record<string, unknown>
+      );
+
+      if (liveRound.status === 'cancelled') {
+        return {
+          ok: false as const,
+          errorCode: 'invalid_state',
+          error: 'Vòng bình chọn đã hủy nên không thể chỉnh sửa cấu hình.',
+        };
+      }
+
+      // Guard against concurrent Admin edits overwriting newer method/limit config or history
+      const prevClientHistoryLen = (round.votingMethodHistory ?? []).length;
+      if (
+        liveRound.votingMethod !== round.votingMethod ||
+        (liveRound.maxSelections ?? null) !== (round.maxSelections ?? null) ||
+        liveRound.votingMethodHistory.length !== prevClientHistoryLen
+      ) {
+        return {
+          ok: false as const,
+          errorCode: 'conflict',
+          error:
+            'Cấu hình phương thức bình chọn của vòng vừa được cập nhật ở phiên khác. Vui lòng đóng hộp thoại và mở lại để đồng bộ trước khi lưu.',
+        };
+      }
+
+      let isPostResponseMethodUpgrade = false;
+      if (liveRound.hasResponses) {
+        const liveCheck = validatePostResponseMethodUpgrade({
+          roundStatus: liveRound.status,
+          prevMethod: liveRound.votingMethod,
+          prevMaxSelections: liveRound.maxSelections ?? null,
+          nextMethod: input.votingMethod,
+          nextMaxSelections: normalizedMaxSelections,
+        });
+        if (!liveCheck.allowed) {
+          return {
+            ok: false as const,
+            errorCode: 'incompatible_upgrade',
+            error:
+              liveCheck.reason ??
+              'Không hỗ trợ chuyển đổi phương thức này sau khi vòng đã có phiếu.',
+          };
+        }
+        isPostResponseMethodUpgrade = liveCheck.isMethodOrLimitChange;
+      }
+
+      attemptedPostResponseUpgrade = isPostResponseMethodUpgrade;
+      const now = serverTimestamp();
+
+      let roundUpdatePayload: Record<string, unknown>;
+      if (liveRound.hasResponses && isPostResponseMethodUpgrade) {
+        const actorUid = (adminUid ?? auth.currentUser?.uid ?? '').slice(0, 128);
+        const livePrevMax =
+          liveRound.votingMethod === 'multiple_choice' ||
+          liveRound.votingMethod === 'multiple_with_favorite'
+            ? (liveRound.maxSelections ?? null)
+            : null;
+        const historyEntry: VotingMethodChangeEntry = {
+          fromMethod: liveRound.votingMethod,
+          toMethod: input.votingMethod,
+          fromMaxSelections: livePrevMax,
+          toMaxSelections: normalizedMaxSelections,
+          changedByUid: actorUid,
+          changedAtMs: Date.now(),
+        };
+        const nextHistory = [
+          ...liveRound.votingMethodHistory,
+          historyEntry,
+        ].slice(-10);
+
+        roundUpdatePayload = {
+          name,
+          instructions,
+          votingMethod: input.votingMethod,
+          maxSelections: normalizedMaxSelections,
+          deadlineAt,
+          votingMethodChangedAt: now,
+          votingMethodHistory: nextHistory,
+          updatedAt: now,
+        };
+      } else if (liveRound.hasResponses) {
+        roundUpdatePayload = {
+          name,
+          instructions,
+          deadlineAt,
+          updatedAt: now,
+        };
+      } else {
+        roundUpdatePayload = {
+          name,
+          instructions,
+          votingMethod: input.votingMethod,
+          maxSelections: normalizedMaxSelections,
+          deadlineAt,
+          updatedAt: now,
+        };
+      }
+
+      updatedRoundFields = Object.keys(roundUpdatePayload);
+      tx.update(roundRef, roundUpdatePayload);
+
+      // Keep parent project's denormalized open-round metadata synchronized atomically
+      if (liveRound.status === 'open' && liveProject.openRoundId === round.roundId) {
+        const projectUpdatePayload: Record<string, unknown> = {
+          openRoundName: name,
+          openRoundMethod: input.votingMethod,
+          roundLabel: name.slice(0, PROJECT_ROUND_MAX),
+          updatedAt: now,
+        };
+        updatedProjectFields = Object.keys(projectUpdatePayload);
+        tx.update(projectRef, projectUpdatePayload);
+      } else {
+        updatedProjectFields = [];
+      }
+
+      return { ok: true as const, methodExpanded: isPostResponseMethodUpgrade };
+    });
   } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `projects/${project.projectId}/rounds/${round.roundId}`
-    );
+    const errorCode = getFirebaseErrorCode(error) || 'unknown';
+    const errorMessage = getFirebaseErrorMessage(error);
+
+    console.error('[VoteLogo] Round configuration update failed', {
+      operation: 'updateVotingRoundDetailsByAdmin',
+      code: errorCode,
+      message: errorMessage,
+      projectId: project.projectId,
+      roundId: round.roundId,
+      roundFields: updatedRoundFields,
+      projectFields: updatedProjectFields,
+      isPostResponseMethodUpgrade: attemptedPostResponseUpgrade,
+    });
+
+    if (
+      errorCode === 'unavailable' ||
+      errorCode === 'deadline-exceeded' ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false)
+    ) {
+      return {
+        ok: false,
+        errorCode,
+        error:
+          'Không thể kết nối máy chủ Firestore (mạng không ổn định hoặc hết thời gian chờ). Dữ liệu trong biểu mẫu vẫn được giữ nguyên — vui lòng thử lưu lại.',
+      };
+    }
+
+    if (errorCode === 'aborted' || errorCode === 'failed-precondition') {
+      return {
+        ok: false,
+        errorCode,
+        error:
+          'Phát hiện xung đột cập nhật đồng thời trên dữ liệu vòng bình chọn. Dữ liệu trong biểu mẫu vẫn được giữ nguyên — vui lòng thử lưu lại.',
+      };
+    }
+
+    if (errorCode === 'resource-exhausted') {
+      return {
+        ok: false,
+        errorCode,
+        error:
+          'Firestore tạm chạm giới hạn hạn mức thao tác. Dữ liệu trong biểu mẫu vẫn được giữ nguyên — vui lòng thử lại sau.',
+      };
+    }
+
+    if (
+      errorCode === 'unauthenticated' ||
+      !auth.currentUser ||
+      auth.currentUser.isAnonymous
+    ) {
+      return {
+        ok: false,
+        errorCode,
+        error:
+          'Phiên đăng nhập quản trị Google không còn hiệu lực. Dữ liệu trong biểu mẫu vẫn được giữ nguyên — vui lòng đăng nhập lại bằng tài khoản quản trị.',
+      };
+    }
+
+    if (errorCode === 'permission-denied') {
+      return {
+        ok: false,
+        errorCode,
+        error: attemptedPostResponseUpgrade
+          ? 'Firestore từ chối lưu mở rộng phương thức bình chọn (permission-denied). Nguyên nhân có thể do Firestore Security Rules trên database chưa được cập nhật bản mới hoặc trạng thái vòng/dự án không còn khớp. Dữ liệu biểu mẫu vẫn được giữ nguyên (chi tiết mã lỗi và các trường cập nhật đã ghi trong Console).'
+          : 'Firestore từ chối cập nhật cấu hình vòng (permission-denied). Nguyên nhân có thể do điều kiện Security Rules hoặc trạng thái vòng/dự án đã thay đổi. Dữ liệu biểu mẫu vẫn được giữ nguyên (chi tiết đã ghi trong Console).',
+      };
+    }
+
+    return {
+      ok: false,
+      errorCode,
+      error: `Không thể lưu cấu hình vòng bình chọn (mã lỗi: ${errorCode}). Dữ liệu trong biểu mẫu vẫn được giữ nguyên — vui lòng kiểm tra Console để biết chi tiết.`,
+    };
   }
 }
 

@@ -102,6 +102,148 @@ service cloud.firestore {
       return ('publishMode' in data && data.publishMode is string && data.publishMode in ['private', 'summary', 'detailed']) ? data.publishMode : 'private';
     }
 
+    function safeMaxSelections(data) {
+      return ('maxSelections' in data && data.maxSelections is number) ? data.maxSelections : null;
+    }
+
+    function safeVotingMethodHistory(data) {
+      return ('votingMethodHistory' in data && data.votingMethodHistory is list) ? data.votingMethodHistory : [];
+    }
+
+    function isValidVotingMethodValue(method) {
+      return method is string
+        && method in ['single_choice', 'multiple_choice', 'top_3_ranking', 'multiple_with_favorite'];
+    }
+
+    function isValidMaxSelectionsValue(val) {
+      return val == null || (val is int && val >= 1 && val <= 50);
+    }
+
+    function isValidVotingMethodChangeEntry(entry) {
+      return entry is map
+        && entry.keys().hasOnly([
+          'fromMethod',
+          'toMethod',
+          'fromMaxSelections',
+          'toMaxSelections',
+          'changedByUid',
+          'changedAtMs'
+        ])
+        && isValidVotingMethodValue(entry.fromMethod)
+        && isValidVotingMethodValue(entry.toMethod)
+        && isValidMaxSelectionsValue(entry.fromMaxSelections)
+        && isValidMaxSelectionsValue(entry.toMaxSelections)
+        && entry.changedByUid is string
+        && entry.changedByUid.matches('^[a-zA-Z0-9_\\-]{1,128}$')
+        && entry.changedAtMs is number
+        && entry.changedAtMs >= 0;
+    }
+
+    // O(1) bounded audit-trail list validation (max 10 entries)
+    function isValidVotingMethodHistoryList(hist) {
+      return hist is list
+        && hist.size() <= 10
+        && (hist.size() == 0 || isValidVotingMethodChangeEntry(hist[0]))
+        && (hist.size() <= 1 || isValidVotingMethodChangeEntry(hist[hist.size() - 1]));
+    }
+
+    // Post-response compatible voting method / selection-limit expansion predicate.
+    // Strictly mirrors validatePostResponseMethodUpgrade() in src/utils/votingMethodUpgrade.ts:
+    // - single_choice -> multiple_choice | multiple_with_favorite (any valid null or int 1..50 cap)
+    // - multiple_choice / multiple_with_favorite -> same method with strictly larger cap or unlimited (null)
+    // Blocks reverse transitions, narrowing limits, no-op upgrades, and transitions to/from top_3_ranking.
+    function isCompatiblePostResponseMethodUpgrade(prevMethod, prevMax, nextMethod, nextMax) {
+      let normPrevMax = (prevMethod in ['multiple_choice', 'multiple_with_favorite']) ? prevMax : null;
+      let normNextMax = (nextMethod in ['multiple_choice', 'multiple_with_favorite']) ? nextMax : null;
+      return isValidVotingMethodValue(nextMethod)
+        && isValidMaxSelectionsValue(normNextMax)
+        && (
+          (
+            prevMethod == 'single_choice'
+            && nextMethod in ['multiple_choice', 'multiple_with_favorite']
+          )
+          || (
+            prevMethod == nextMethod
+            && prevMethod in ['multiple_choice', 'multiple_with_favorite']
+            && normPrevMax != null
+            && (normNextMax == null || normNextMax > normPrevMax)
+          )
+        );
+    }
+
+    // Tamper-proof append-only audit check for votingMethodHistory (max 10 rolling entries):
+    // Verifies prior history entries are untouched, actor identity matches request.auth.uid,
+    // and transition metadata matches exact prev -> next values with timestamp close to request.time.
+    function isValidVotingMethodHistoryAppend(prev, next) {
+      let prevHist = safeVotingMethodHistory(prev);
+      let nextHist = next.votingMethodHistory;
+      let prevMax = (prev.votingMethod in ['multiple_choice', 'multiple_with_favorite']) ? safeMaxSelections(prev) : null;
+      let nextMax = (next.votingMethod in ['multiple_choice', 'multiple_with_favorite']) ? safeMaxSelections(next) : null;
+      let lastEntry = nextHist[nextHist.size() - 1];
+      let historyContinuity = (
+        (prevHist.size() == 0 && nextHist.size() == 1)
+        || (
+          prevHist.size() > 0
+          && prevHist.size() < 10
+          && nextHist.size() == prevHist.size() + 1
+          && nextHist[0:prevHist.size()] == prevHist
+        )
+        || (
+          prevHist.size() == 10
+          && nextHist.size() == 10
+          && nextHist[0:9] == prevHist[1:10]
+        )
+      );
+      return nextHist is list
+        && nextHist.size() >= 1
+        && nextHist.size() <= 10
+        && historyContinuity
+        && isValidVotingMethodChangeEntry(lastEntry)
+        && lastEntry.fromMethod == prev.votingMethod
+        && lastEntry.toMethod == next.votingMethod
+        && lastEntry.fromMaxSelections == prevMax
+        && lastEntry.toMaxSelections == nextMax
+        && lastEntry.changedByUid == request.auth.uid
+        && lastEntry.changedAtMs >= request.time.toMillis() - 900000
+        && lastEntry.changedAtMs <= request.time.toMillis() + 900000;
+    }
+
+    // Dedicated post-response compatible voting method / limit expansion branch (O(1), lean AST).
+    // Preserves hasResponses, activeOptionIds, validOptionCount, status, ballots, and all prior history;
+    // enforces atomic sync of parent project.openRoundMethod via getAfter().
+    function isValidPostResponseMethodUpgradeUpdate(projectId, roundId, prev, next, diffKeys) {
+      let projAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)).data;
+      return prev.status == 'open'
+        && diffKeys.hasOnly([
+          'name',
+          'instructions',
+          'deadlineAt',
+          'votingMethod',
+          'maxSelections',
+          'votingMethodChangedAt',
+          'votingMethodHistory',
+          'updatedAt'
+        ])
+        && next.name is string && next.name.size() >= 2 && next.name.size() <= 120
+        && next.instructions is string && next.instructions.size() <= 2000
+        && (next.deadlineAt == null || next.deadlineAt is timestamp)
+        && (!('maxSelections' in next) || isValidMaxSelectionsValue(next.maxSelections))
+        && isCompatiblePostResponseMethodUpgrade(
+          prev.votingMethod,
+          safeMaxSelections(prev),
+          next.votingMethod,
+          safeMaxSelections(next)
+        )
+        && 'votingMethodChangedAt' in next
+        && next.votingMethodChangedAt == request.time
+        && 'votingMethodHistory' in next
+        && isValidVotingMethodHistoryAppend(prev, next)
+        && safeOpenRoundId(projAfter) == roundId
+        && projAfter.status != 'archived'
+        && 'openRoundMethod' in projAfter
+        && projAfter.openRoundMethod == next.votingMethod;
+    }
+
     function isValidActiveOptionIdsList(ids) {
       return ids is list
         && ids.size() <= 50
@@ -112,18 +254,6 @@ service cloud.firestore {
       return approval == null
         || (
           approval is map
-          && approval.keys().hasAll([
-            'status',
-            'approvedOptionId',
-            'approvedOptionCode',
-            'approvedOptionName',
-            'version',
-            'approverName',
-            'decisionDate',
-            'reason',
-            'updatedByUid',
-            'updatedAtMs'
-          ])
           && approval.keys().hasOnly([
             'status',
             'approvedOptionId',
@@ -136,28 +266,16 @@ service cloud.firestore {
             'updatedByUid',
             'updatedAtMs'
           ])
-          && approval.status is string
           && approval.status in ['undecided', 'approved', 'revision_requested']
-          && approval.approvedOptionId is string
-          && approval.approvedOptionId.size() <= 64
-          && (approval.approvedOptionId == '' || isValidId(approval.approvedOptionId))
-          && approval.approvedOptionCode is string
-          && approval.approvedOptionCode.size() <= 8
-          && approval.approvedOptionName is string
-          && approval.approvedOptionName.size() <= 120
-          && approval.version is string
-          && approval.version.size() <= 80
-          && approval.approverName is string
-          && approval.approverName.size() <= 100
-          && approval.decisionDate is string
-          && approval.decisionDate.size() <= 32
-          && approval.reason is string
-          && approval.reason.size() <= 2000
-          && approval.updatedByUid is string
-          && approval.updatedByUid.size() >= 1
-          && approval.updatedByUid.size() <= 128
-          && approval.updatedAtMs is number
-          && approval.updatedAtMs >= 0
+          && approval.approvedOptionId is string && approval.approvedOptionId.matches('^[a-zA-Z0-9_\\-]{0,64}$')
+          && approval.approvedOptionCode is string && approval.approvedOptionCode.size() <= 8
+          && approval.approvedOptionName is string && approval.approvedOptionName.size() <= 120
+          && approval.version is string && approval.version.size() <= 80
+          && approval.approverName is string && approval.approverName.size() <= 100
+          && approval.decisionDate is string && approval.decisionDate.size() <= 32
+          && approval.reason is string && approval.reason.size() <= 2000
+          && approval.updatedByUid is string && approval.updatedByUid.size() >= 1 && approval.updatedByUid.size() <= 128
+          && approval.updatedAtMs is number && approval.updatedAtMs >= 0
           && (
             approval.status != 'approved'
             || (approval.approvedOptionId != '' && approval.approverName.size() >= 1)
@@ -400,100 +518,162 @@ service cloud.firestore {
     }
 
     function isValidVotingRound(data, projectId, roundId) {
-      return data.keys().hasAll([
-          'roundId',
-          'projectId',
-          'roundNumber',
-          'name',
-          'instructions',
-          'votingMethod',
-          'status',
-          'deadlineAt',
-          'validOptionCount',
-          'clonedFromRoundId',
-          'createdByUid',
-          'createdAt',
-          'updatedAt'
+      return data.keys().hasOnly([
+          'roundId', 'projectId', 'roundNumber', 'name', 'instructions',
+          'votingMethod', 'maxSelections', 'status', 'deadlineAt',
+          'validOptionCount', 'activeOptionIds', 'hasResponses',
+          'firstBallotMemberId', 'clonedFromRoundId', 'openedAt', 'closedAt',
+          'publishMode', 'publishedAt', 'lastContentUpdatedAt',
+          'votingMethodChangedAt', 'votingMethodHistory', 'approval',
+          'createdByUid', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'roundId',
-          'projectId',
-          'roundNumber',
-          'name',
-          'instructions',
-          'votingMethod',
-          'maxSelections',
-          'status',
-          'deadlineAt',
-          'validOptionCount',
-          'activeOptionIds',
-          'hasResponses',
-          'firstBallotMemberId',
-          'clonedFromRoundId',
-          'openedAt',
-          'closedAt',
-          'publishMode',
-          'publishedAt',
-          'lastContentUpdatedAt',
-          'approval',
-          'createdByUid',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.roundId is string
-        && data.roundId == roundId
-        && data.roundId.size() >= 2
-        && data.roundId.size() <= 64
-        && data.roundId.matches('^[a-zA-Z0-9_\\-]+$')
-        && isValidSlug(data.projectId)
-        && data.projectId == projectId
-        && data.roundNumber is number
-        && data.roundNumber >= 1
-        && data.roundNumber <= 1000
-        && data.name is string
-        && data.name.size() >= 2
-        && data.name.size() <= 120
-        && data.instructions is string
-        && data.instructions.size() <= 2000
-        && data.votingMethod in [
-          'single_choice',
-          'multiple_choice',
-          'top_3_ranking',
-          'multiple_with_favorite'
-        ]
+        && data.roundId == roundId && data.roundId.matches('^[a-zA-Z0-9_\\-]{2,64}$')
+        && data.projectId == projectId && isValidSlug(data.projectId)
+        && data.roundNumber is number && data.roundNumber >= 1 && data.roundNumber <= 1000
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.instructions is string && data.instructions.size() <= 2000
+        && isValidVotingMethodValue(data.votingMethod)
         && data.status in ['draft', 'gallery', 'open', 'closed', 'cancelled']
         && (data.deadlineAt == null || data.deadlineAt is timestamp)
-        && data.validOptionCount is number
-        && data.validOptionCount >= 0
-        && data.validOptionCount <= 500
+        && data.validOptionCount is number && data.validOptionCount >= 0 && data.validOptionCount <= 500
         && (data.status != 'open' || data.validOptionCount >= 1)
         && (!('activeOptionIds' in data) || isValidActiveOptionIdsList(data.activeOptionIds))
         && (!('hasResponses' in data) || data.hasResponses is bool)
-        && (
-          !('firstBallotMemberId' in data)
-          || (
-            data.firstBallotMemberId is string
-            && data.firstBallotMemberId.size() <= 64
-            && (data.firstBallotMemberId == '' || data.firstBallotMemberId.matches('^[a-zA-Z0-9_\\-]+$'))
-          )
-        )
-        && data.clonedFromRoundId is string
-        && data.clonedFromRoundId.size() <= 64
-        && (data.clonedFromRoundId == '' || data.clonedFromRoundId.matches('^[a-zA-Z0-9_\\-]+$'))
-        && (!('maxSelections' in data) || data.maxSelections == null || (data.maxSelections is number && data.maxSelections >= 1 && data.maxSelections <= 50))
+        && (!('firstBallotMemberId' in data) || (data.firstBallotMemberId is string && data.firstBallotMemberId.matches('^[a-zA-Z0-9_\\-]{0,64}$')))
+        && data.clonedFromRoundId is string && data.clonedFromRoundId.matches('^[a-zA-Z0-9_\\-]{0,64}$')
+        && (!('maxSelections' in data) || isValidMaxSelectionsValue(data.maxSelections))
         && (!('openedAt' in data) || data.openedAt == null || data.openedAt is timestamp)
         && (!('closedAt' in data) || data.closedAt == null || data.closedAt is timestamp)
-        && (!('publishMode' in data) || (data.publishMode is string && data.publishMode in ['private', 'summary', 'detailed']))
+        && (!('publishMode' in data) || data.publishMode in ['private', 'summary', 'detailed'])
         && (safePublishMode(data) == 'private' || data.status == 'closed')
         && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp)
         && (!('lastContentUpdatedAt' in data) || data.lastContentUpdatedAt == null || data.lastContentUpdatedAt is timestamp)
+        && (!('votingMethodChangedAt' in data) || data.votingMethodChangedAt == null || data.votingMethodChangedAt is timestamp)
+        && (!('votingMethodHistory' in data) || isValidVotingMethodHistoryList(data.votingMethodHistory))
         && (!('approval' in data) || isValidApprovalMap(data.approval))
-        && data.createdByUid is string
-        && data.createdByUid.size() >= 1
-        && data.createdByUid.size() <= 128
-        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdByUid is string && data.createdByUid.matches('^[a-zA-Z0-9_\\-]{1,128}$')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    // Lean post-response metadata / lifecycle / publish / approval update validator (O(1), well below 1,000-expr cap).
+    // Only touches non-structural fields; locks votingMethod, maxSelections, hasResponses, activeOptionIds, etc.
+    function isValidPostResponseRoundLifecycleUpdate(projectId, roundId, prev, next, diffKeys) {
+      let projAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)).data;
+      return diffKeys.hasOnly([
+          'name',
+          'instructions',
+          'deadlineAt',
+          'status',
+          'closedAt',
+          'publishMode',
+          'publishedAt',
+          'approval',
+          'updatedAt'
+        ])
+        && next.name is string && next.name.size() >= 2 && next.name.size() <= 120
+        && next.instructions is string && next.instructions.size() <= 2000
+        && (next.deadlineAt == null || next.deadlineAt is timestamp)
+        && next.status in ['open', 'closed', 'cancelled']
+        && (prev.status != 'cancelled' || next.status != 'open')
+        && (!('closedAt' in next) || next.closedAt == null || next.closedAt is timestamp)
+        && (!('publishMode' in next) || next.publishMode in ['private', 'summary', 'detailed'])
+        && (safePublishMode(next) == 'private' || next.status == 'closed')
+        && (!('publishedAt' in next) || next.publishedAt == null || next.publishedAt is timestamp)
+        && (!diffKeys.hasAny(['approval']) || isValidApprovalMap(next.approval))
+        && (
+          next.status != 'open'
+          || (
+            next.validOptionCount >= 1
+            && safeOpenRoundId(projAfter) == roundId
+            && projAfter.status != 'archived'
+          )
+        )
+        && (
+          prev.status != 'open'
+          || next.status == 'open'
+          || safeOpenRoundId(projAfter) != roundId
+        );
+    }
+
+    // Single-diff master router for /projects/{projectId}/rounds/{roundId} updates (prevents redundant AST expansion).
+    function isAllowedRoundUpdate(projectId, roundId, prev, next) {
+      let diffKeys = next.diff(prev).affectedKeys();
+      let hasResp = safeHasResponses(prev);
+      return (
+        // Branch 2: Atomic one-way first-ballot lock flip (hasResponses: false -> true)
+        diffKeys.hasAny(['hasResponses', 'firstBallotMemberId'])
+        && diffKeys.hasOnly(['hasResponses', 'firstBallotMemberId', 'updatedAt'])
+      )
+        ? (
+          prev.status == 'open'
+          && !hasResp
+          && next.hasResponses == true
+          && isValidId(next.firstBallotMemberId)
+          && hasMatchingFirstBallotAfter(projectId, roundId, next.firstBallotMemberId)
+        )
+        : (
+          // Branch 0: Lightweight atomic option-list sync
+          (
+            diffKeys.hasAny(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt'])
+            && diffKeys.hasOnly(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt', 'updatedAt'])
+          )
+            ? (
+              isAdmin()
+              && isValidRoundOptionSync(projectId, roundId, prev, next)
+            )
+            : (
+              // Branch 3: Post-response compatible voting method / limit expansion
+              (
+                hasResp
+                && diffKeys.hasAny(['votingMethod', 'maxSelections', 'votingMethodChangedAt', 'votingMethodHistory'])
+              )
+                ? (
+                  isAdmin()
+                  && isValidPostResponseMethodUpgradeUpdate(projectId, roundId, prev, next, diffKeys)
+                )
+                : (
+                  // Branch 1A: Post-response metadata / lifecycle / publish / approval update (lean O(1))
+                  hasResp
+                    ? (
+                      isAdmin()
+                      && isValidPostResponseRoundLifecycleUpdate(projectId, roundId, prev, next, diffKeys)
+                    )
+                    // Branch 1B: Pre-response full Admin lifecycle & configuration update
+                    : (
+                      isAdmin()
+                      && safeHasResponses(next) == false
+                      && safeFirstBallotMemberId(next) == safeFirstBallotMemberId(prev)
+                      && (prev.status != 'cancelled' || !(next.status in ['open', 'gallery']))
+                      && diffKeys.hasOnly([
+                        'roundNumber', 'name', 'instructions', 'votingMethod', 'maxSelections',
+                        'status', 'deadlineAt', 'validOptionCount', 'activeOptionIds',
+                        'openedAt', 'closedAt', 'publishMode', 'publishedAt',
+                        'lastContentUpdatedAt', 'approval', 'updatedAt'
+                      ])
+                      && next.roundId == prev.roundId
+                      && next.projectId == prev.projectId
+                      && next.clonedFromRoundId == prev.clonedFromRoundId
+                      && next.createdByUid == prev.createdByUid
+                      && next.createdAt == prev.createdAt
+                      && isValidVotingRound(next, projectId, roundId)
+                      && (
+                        next.status != 'open'
+                        || (
+                          next.validOptionCount >= 1
+                          && safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) == roundId
+                          && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived'
+                        )
+                      )
+                      && (
+                        prev.status != 'open'
+                        || next.status == 'open'
+                        || safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) != roundId
+                      )
+                    )
+                )
+            )
+        );
     }
 
     function isValidLogoOption(data, projectId, roundId, optionId) {
@@ -743,6 +923,27 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(openId)).data.validOptionCount == next.logoCount
           )
         );
+    }
+
+    // Lightweight atomic sync of denormalized open-round metadata on parent project:
+    // Handles ['openRoundName', 'openRoundMethod', 'roundLabel', 'updatedAt'] cleanly for both
+    // modern and legacy project docs while guaranteeing openRoundMethod == openRoundAfter.votingMethod.
+    function isValidProjectOpenRoundMetaSync(projectId, prev, next) {
+      let openId = safeOpenRoundId(prev);
+      let roundAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(openId)).data;
+      return openId != ''
+        && next.updatedAt == request.time
+        && (!('openRoundName' in next) || (next.openRoundName is string && next.openRoundName.size() >= 2 && next.openRoundName.size() <= 120))
+        && next.roundLabel is string
+        && next.roundLabel.size() >= 1
+        && next.roundLabel.size() <= 60
+        && 'openRoundMethod' in next
+        && isValidVotingMethodValue(next.openRoundMethod)
+        && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(openId))
+        && roundAfter.status == 'open'
+        && roundAfter.validOptionCount >= 1
+        && roundAfter.votingMethod == next.openRoundMethod
+        && (!('openRoundName' in next) || roundAfter.name == next.openRoundName);
     }
 
     function isValidTop3Rankings(r) {
@@ -1285,28 +1486,55 @@ service cloud.firestore {
     }
 
     // Pillar 7 Atomicity Guarantee:
-    // Verifies that project.openRoundId strictly matches the single open round in /rounds/{roundId}
+    // Verifies that project.openRoundId and openRoundMethod strictly match the single open round in /rounds/{roundId}
+    function isNextOpenRoundConsistent(projectId, nextOpenId, next) {
+      let nextRoundAfter = getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId)).data;
+      return existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId))
+        && nextRoundAfter.status == 'open'
+        && nextRoundAfter.validOptionCount >= 1
+        && (
+          !('openRoundMethod' in next)
+          || next.openRoundMethod == ''
+          || next.openRoundMethod == nextRoundAfter.votingMethod
+        );
+    }
+
     function isProjectOpenRoundPointerConsistent(projectId) {
       let prevOpenId = safeOpenRoundId(existing());
       let nextOpenId = safeOpenRoundId(incoming());
-      return (
-        (
-          nextOpenId == ''
-          || (
-            existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId))
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId)).data.status == 'open'
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(nextOpenId)).data.validOptionCount >= 1
-          )
-        )
-        && (
-          prevOpenId == ''
-          || prevOpenId == nextOpenId
-          || (
-            existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(prevOpenId))
-            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(prevOpenId)).data.status != 'open'
-          )
-        )
-      );
+      let nextOpenValid = nextOpenId == ''
+        || isNextOpenRoundConsistent(projectId, nextOpenId, incoming());
+      let prevOpenValid = prevOpenId == ''
+        || prevOpenId == nextOpenId
+        || (
+          existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(prevOpenId))
+          && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(prevOpenId)).data.status != 'open'
+        );
+      return nextOpenValid && prevOpenValid;
+    }
+
+    function isAllowedProjectUpdate(projectId, prev, next) {
+      let diffKeys = next.diff(prev).affectedKeys();
+      return diffKeys.hasOnly(['logoCount', 'coverImageUrl', 'updatedAt'])
+        ? isValidProjectStatsUpdate(projectId, prev, next)
+        : (
+          diffKeys.hasOnly(['openRoundName', 'openRoundMethod', 'roundLabel', 'updatedAt'])
+            ? isValidProjectOpenRoundMetaSync(projectId, prev, next)
+            : (
+              isValidProject(next, projectId)
+              && next.projectId == prev.projectId
+              && next.slug == prev.slug
+              && next.createdByUid == prev.createdByUid
+              && next.createdAt == prev.createdAt
+              && next.updatedAt == request.time
+              && diffKeys.hasOnly([
+                'name', 'subtitle', 'description', 'roundLabel', 'status',
+                'isPublished', 'sortOrder', 'active', 'coverImageUrl', 'logoCount',
+                'openRoundId', 'openRoundName', 'openRoundMethod', 'roundCount', 'updatedAt'
+              ])
+              && isProjectOpenRoundPointerConsistent(projectId)
+            )
+        );
     }
 
     // --- Collection: /admins/{adminUid} ---
@@ -1391,36 +1619,7 @@ service cloud.firestore {
 
       allow update: if isAdmin()
         && isValidId(projectId)
-        && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['logoCount', 'coverImageUrl', 'updatedAt'])
-            ? isValidProjectStatsUpdate(projectId, existing(), incoming())
-            : (
-              isValidProject(incoming(), projectId)
-              && incoming().projectId == existing().projectId
-              && incoming().slug == existing().slug
-              && incoming().createdByUid == existing().createdByUid
-              && incoming().createdAt == existing().createdAt
-              && incoming().updatedAt == request.time
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'name',
-                'subtitle',
-                'description',
-                'roundLabel',
-                'status',
-                'isPublished',
-                'sortOrder',
-                'active',
-                'coverImageUrl',
-                'logoCount',
-                'openRoundId',
-                'openRoundName',
-                'openRoundMethod',
-                'roundCount',
-                'updatedAt'
-              ])
-              && isProjectOpenRoundPointerConsistent(projectId)
-            )
-        );
+        && isAllowedProjectUpdate(projectId, existing(), incoming());
 
       allow delete: if false;
 
@@ -1453,6 +1652,8 @@ service cloud.firestore {
           && safeFirstBallotMemberId(incoming()) == ''
           && safePublishMode(incoming()) == 'private'
           && (!('approval' in incoming()) || incoming().approval == null)
+          && (!('votingMethodChangedAt' in incoming()) || incoming().votingMethodChangedAt == null)
+          && (!('votingMethodHistory' in incoming()) || incoming().votingMethodHistory.size() == 0)
           && (incoming().validOptionCount == 0 || incoming().clonedFromRoundId != '')
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
@@ -1464,95 +1665,7 @@ service cloud.firestore {
           && isValidSlug(projectId)
           && isValidId(roundId)
           && request.resource.data.updatedAt == request.time
-          && (
-            // Branch 2: Atomic one-way first-ballot lock flip (hasResponses: false -> true)
-            (
-              request.resource.data.diff(resource.data).affectedKeys().hasAny(['hasResponses', 'firstBallotMemberId'])
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasResponses', 'firstBallotMemberId', 'updatedAt'])
-            )
-              ? (
-                existing().status == 'open'
-                && !safeHasResponses(existing())
-                && incoming().hasResponses == true
-                && isValidId(incoming().firstBallotMemberId)
-                && hasMatchingFirstBallotAfter(projectId, roundId, incoming().firstBallotMemberId)
-              )
-              : (
-                // Branch 0: Lightweight atomic option-list sync (stays well below 1,000-expr cap)
-                (
-                  request.resource.data.diff(resource.data).affectedKeys().hasAny(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt'])
-                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt', 'updatedAt'])
-                )
-                  ? (
-                    isAdmin()
-                    && isValidRoundOptionSync(projectId, roundId, existing(), incoming())
-                  )
-                  // Branch 1: Full Admin lifecycle & configuration updates (locks critical config once hasResponses == true)
-                  : (
-                    isAdmin()
-                    && safeHasResponses(incoming()) == safeHasResponses(existing())
-                    && safeFirstBallotMemberId(incoming()) == safeFirstBallotMemberId(existing())
-                    && (existing().status != 'cancelled' || !(incoming().status in ['open', 'gallery']))
-                    && (!safeHasResponses(existing()) || !(incoming().status in ['draft', 'gallery']))
-                    && (
-                      (
-                        !safeHasResponses(existing())
-                        && incoming().diff(existing()).affectedKeys().hasOnly([
-                          'roundNumber',
-                          'name',
-                          'instructions',
-                          'votingMethod',
-                          'maxSelections',
-                          'status',
-                          'deadlineAt',
-                          'validOptionCount',
-                          'activeOptionIds',
-                          'openedAt',
-                          'closedAt',
-                          'publishMode',
-                          'publishedAt',
-                          'lastContentUpdatedAt',
-                          'approval',
-                          'updatedAt'
-                        ])
-                      )
-                      || (
-                        safeHasResponses(existing())
-                        && incoming().diff(existing()).affectedKeys().hasOnly([
-                          'name',
-                          'instructions',
-                          'deadlineAt',
-                          'status',
-                          'closedAt',
-                          'publishMode',
-                          'publishedAt',
-                          'approval',
-                          'updatedAt'
-                        ])
-                      )
-                    )
-                    && incoming().roundId == existing().roundId
-                    && incoming().projectId == existing().projectId
-                    && incoming().clonedFromRoundId == existing().clonedFromRoundId
-                    && incoming().createdByUid == existing().createdByUid
-                    && incoming().createdAt == existing().createdAt
-                    && isValidVotingRound(incoming(), projectId, roundId)
-                    && (
-                      incoming().status != 'open'
-                      || (
-                        incoming().validOptionCount >= 1
-                        && safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) == roundId
-                        && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived'
-                      )
-                    )
-                    && (
-                      existing().status != 'open'
-                      || incoming().status == 'open'
-                      || safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) != roundId
-                    )
-                  )
-              )
-          );
+          && isAllowedRoundUpdate(projectId, roundId, existing(), incoming());
 
         allow delete: if false;
 

@@ -266,11 +266,11 @@
         "votingMethod": {
           "type": "string",
           "enum": ["single_choice", "multiple_choice", "top_3_ranking", "multiple_with_favorite"],
-          "description": "Voting method configured for this round. Immutable once hasResponses is true."
+          "description": "Voting method configured for this round. After hasResponses is true (while status is open), only backward-compatible forward expansions (single_choice -> multiple_choice or multiple_with_favorite) are permitted."
         },
         "maxSelections": {
           "type": "number",
-          "description": "Optional maximum number of selectable logo options for multiple-choice modes (1..50, or null for unlimited). Immutable once hasResponses is true."
+          "description": "Optional maximum number of selectable logo options for multiple-choice modes (integer 1..50, or null for unlimited). After hasResponses is true (while status is open), may only be set on single_choice expansion or strictly increased / removed to null."
         },
         "status": {
           "type": "string",
