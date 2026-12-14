@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
-  Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
   ExternalLink,
   Eye,
+  Loader2,
   RefreshCw,
   Search,
   UserPlus,
   X,
 } from 'lucide-react';
 import { useFirebase } from '../../context/FirebaseContext';
-import { FIREBASE_PROJECT_ID } from '../../lib/firebase';
+import { auth, FIREBASE_PROJECT_ID } from '../../lib/firebase';
 import { submitMemberNameRequest } from '../../services/firestoreService';
 import type { AppRoute, MemberRecord } from '../../types';
 import {
@@ -48,11 +50,10 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
     memberRegistrationConfig,
   } = useFirebase();
 
-  // Never auto-select the first member or sole search match; highlight only if already active in this session
-  const [selectedMemberId, setSelectedMemberId] = useState<string>(
-    selectedMember?.memberId ?? ''
-  );
   const [searchQuery, setSearchQuery] = useState('');
+  const [enteringMemberId, setEnteringMemberId] = useState<string | null>(null);
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const enteringLockRef = useRef(false);
 
   // Join-request modal state ("Tôi chưa có tên")
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -61,22 +62,11 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  useEffect(() => {
-    if (selectedMember && selectedMemberId === '') {
-      setSelectedMemberId(selectedMember.memberId);
-    }
-  }, [selectedMember, selectedMemberId]);
-
   // Client-side instant Vietnamese search (zero Firestore queries while typing)
+  // Never auto-selects even when only a single match remains
   const filteredMembers = useMemo(
     () => rankAndFilterMembers(members, searchQuery),
     [members, searchQuery]
-  );
-
-  // Selected member must be an existing active member
-  const activeMember = useMemo(
-    () => members.find((m) => m.memberId === selectedMemberId) ?? null,
-    [members, selectedMemberId]
   );
 
   // Resolve official member record if the user's join request was approved
@@ -121,21 +111,67 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
     return () => window.clearInterval(timer);
   }, [isRequestModalOpen, cooldownRemainingSeconds]);
 
-  const canContinue = Boolean(activeMember && !membersLoading);
+  const isEntering = enteringMemberId !== null;
 
-  const handleContinue = (event: FormEvent) => {
-    event.preventDefault();
-    if (!activeMember) return;
-    selectMember(activeMember);
-    onNavigate({ area: 'member', page: 'projects' });
+  // Unified One-tap Entry handler: reuses the exact existing selectMember + navigate flow
+  const handleEnterAsMember = async (member: MemberRecord) => {
+    if (enteringLockRef.current || membersLoading) return;
+
+    const liveMember = members.find((m) => m.memberId === member.memberId);
+    if (!liveMember || !liveMember.active) {
+      setEntryError(
+        'Tên này hiện không còn trong danh sách đang hoạt động. Vui lòng chọn lại.'
+      );
+      return;
+    }
+
+    enteringLockRef.current = true;
+    setEnteringMemberId(liveMember.memberId);
+    setEntryError(null);
+
+    try {
+      if (!authReady) {
+        throw new Error('Hệ thống đang kết nối. Vui lòng chạm lại sau giây lát.');
+      }
+
+      if (!auth.currentUser) {
+        await retryAnonymousAuth();
+      }
+
+      if (!auth.currentUser) {
+        throw new Error(
+          'Không thể xác thực phiên làm việc lúc này. Vui lòng thử lại.'
+        );
+      }
+
+      selectMember(liveMember);
+      onNavigate({ area: 'member', page: 'projects' });
+    } catch (error) {
+      enteringLockRef.current = false;
+      setEnteringMemberId(null);
+      setEntryError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể xác nhận danh tính lúc này. Vui lòng thử lại.'
+      );
+    }
   };
 
   const handleEnterExhibition = () => {
-    enterGuestExhibitionMode();
-    onNavigate({ area: 'member', page: 'projects' });
+    if (enteringLockRef.current) return;
+    enteringLockRef.current = true;
+    setEntryError(null);
+    try {
+      enterGuestExhibitionMode();
+      onNavigate({ area: 'member', page: 'projects' });
+    } catch {
+      enteringLockRef.current = false;
+      setEntryError('Không thể mở chế độ xem triển lãm lúc này. Vui lòng thử lại.');
+    }
   };
 
   const handleOpenRequestModal = () => {
+    if (enteringLockRef.current) return;
     setNowMs(Date.now());
     setRequestError(null);
     // Pre-fill from search box if the user already typed their name
@@ -148,12 +184,10 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
   };
 
   const handlePickExistingFromModal = (member: MemberRecord) => {
-    setSelectedMemberId(member.memberId);
     setSearchQuery('');
     setIsRequestModalOpen(false);
     setRequestError(null);
-    selectMember(member);
-    onNavigate({ area: 'member', page: 'projects' });
+    void handleEnterAsMember(member);
   };
 
   const handleSubmitJoinRequest = async (event: FormEvent) => {
@@ -184,11 +218,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
     }
   };
 
-  const showRecentSuggestion = Boolean(
-    recentMember &&
-      !selectedMember &&
-      selectedMemberId !== recentMember.memberId
-  );
+  const showRecentSuggestion = Boolean(recentMember && !selectedMember);
 
   if (anonymousAuthError === 'ANONYMOUS_DISABLED') {
     const providersUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`;
@@ -236,9 +266,14 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
 
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-7 sm:py-12 space-y-5">
-      <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
-        Chọn tên của mình
-      </h1>
+      <div className="space-y-1.5">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[#232924]">
+          Chọn tên của mình
+        </h1>
+        <p className="text-sm sm:text-base text-[#5F665D]">
+          Chạm vào tên để tham gia.
+        </p>
+      </div>
 
       {/* Live status strip if the user has a pending or newly approved join request */}
       {ownMemberRequest?.status === 'pending' && (
@@ -254,206 +289,240 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
           </div>
           <button
             type="button"
+            disabled={isEntering}
             onClick={handleEnterExhibition}
-            className="text-xs font-semibold text-[#6E460E] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] px-1"
+            className="text-xs font-semibold text-[#6E460E] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] px-1 disabled:opacity-50"
           >
             Xem triển lãm
           </button>
         </div>
       )}
 
-      {approvedOfficialMember && selectedMember?.memberId !== approvedOfficialMember.memberId && (
-        <div
-          role="status"
-          className="rounded-xl border border-[#B3DBC7] bg-[#EAF5EF]/95 px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#174E39]"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <CheckCircle2
-              className="w-4 h-4 text-[#1F6E50] shrink-0"
+      {approvedOfficialMember &&
+        selectedMember?.memberId !== approvedOfficialMember.memberId && (
+          <div
+            role="status"
+            className="rounded-xl border border-[#B3DBC7] bg-[#EAF5EF]/95 px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#174E39]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2
+                className="w-4 h-4 text-[#1F6E50] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                Đã duyệt: <strong>{approvedOfficialMember.displayName}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={isEntering}
+              onClick={() => handlePickExistingFromModal(approvedOfficialMember)}
+              className="text-xs font-semibold text-[#1F6E50] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] px-1 disabled:opacity-50"
+            >
+              Vào ngay
+            </button>
+          </div>
+        )}
+
+      <Card padding="md" className="space-y-4">
+        {/* Inline error feedback if identity confirmation fails */}
+        {entryError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#F0C6C2] bg-[#FDF2F1] px-3.5 py-3 flex items-start gap-2.5 text-sm text-[#7F241C]"
+          >
+            <AlertCircle
+              className="w-4 h-4 text-[#A63429] shrink-0 mt-0.5"
               aria-hidden="true"
             />
-            <span className="truncate">
-              Đã duyệt: <strong>{approvedOfficialMember.displayName}</strong>
-            </span>
+            <span className="leading-snug">{entryError}</span>
           </div>
+        )}
+
+        {/* Recent device member suggestion — direct One-tap Entry */}
+        {showRecentSuggestion && recentMember && (
           <button
             type="button"
-            onClick={() => handlePickExistingFromModal(approvedOfficialMember)}
-            className="text-xs font-semibold text-[#1F6E50] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] px-1"
+            disabled={isEntering}
+            onClick={() => {
+              setSearchQuery('');
+              void handleEnterAsMember(recentMember);
+            }}
+            aria-label={`Vào ngay với tên gần đây ${recentMember.displayName}`}
+            className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-[#F4FAF6] border border-[#BFD9CA] hover:border-[#2E6B55] hover:bg-[#EAF5EF] active:scale-[0.99] flex items-center justify-between gap-3 text-left transition-all cursor-pointer disabled:opacity-65 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55]"
           >
-            Tiếp tục ngay
-          </button>
-        </div>
-      )}
-
-      <form onSubmit={handleContinue}>
-        <Card padding="md" className="space-y-4">
-          {/* Optional recent device member suggestion — requires explicit confirmation */}
-          {showRecentSuggestion && recentMember && (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F7F5EE] border border-[#E2DDD0] px-3.5 py-2.5">
-              <span className="text-xs text-[#5F665D] shrink-0">Gần đây:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedMemberId(recentMember.memberId);
-                  setSearchQuery('');
-                  selectMember(recentMember);
-                  onNavigate({ area: 'member', page: 'projects' });
-                }}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-[#FFFFFF] border border-[#D4CEBE] hover:border-[#2E6B55] text-sm font-medium text-[#232924] transition-colors cursor-pointer truncate"
-              >
-                <span className="truncate">{recentMember.displayName}</span>
-                <ArrowRight
-                  className="w-3.5 h-3.5 text-[#2E6B55] shrink-0"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-          )}
-
-          {/* Fast Vietnamese search input — never autoFocus so mobile keyboard stays closed on open */}
-          <div className="relative">
-            <span
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F665D]"
-              aria-hidden="true"
-            >
-              <Search className="w-4 h-4" />
-            </span>
-            <input
-              id="member-identity-search"
-              type="text"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Tìm tên hoặc pháp danh..."
-              aria-label="Tìm tên hoặc pháp danh"
-              className="w-full min-h-[48px] rounded-xl bg-[#FFFFFF] border border-[#E2DDD0] pl-10 pr-11 text-base text-[#232924] placeholder:text-[#8C9187] transition-colors hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15"
-            />
-            {searchQuery.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Xóa nội dung tìm kiếm"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#5F665D] hover:text-[#232924] hover:bg-[#F3EFE6] transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Official member list */}
-          {!authReady || membersLoading ? (
-            <LoadingSpinner label="Đang tải danh sách..." />
-          ) : filteredMembers.length === 0 ? (
-            <div className="py-8 px-4 text-center space-y-3 rounded-xl bg-[#FAF8F2] border border-[#EAE4D7]">
-              <p className="text-[15px] font-medium text-[#232924]">
-                Không tìm thấy tên phù hợp
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  leftIcon={<UserPlus className="w-4 h-4" />}
-                  onClick={handleOpenRequestModal}
-                >
-                  Tôi chưa có tên
-                </Button>
-                {searchQuery.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="md"
-                    onClick={() => setSearchQuery('')}
-                  >
-                    Xóa tìm kiếm
-                  </Button>
-                )}
+            <div className="min-w-0">
+              <div className="text-xs text-[#2E6B55] font-medium">
+                Dùng gần đây
+              </div>
+              <div className="text-base sm:text-[17px] font-semibold text-[#232924] leading-snug truncate">
+                {recentMember.displayName}
               </div>
             </div>
-          ) : (
-            <div
-              role="radiogroup"
-              aria-label="Chọn tên của mình"
-              className="divide-y divide-[#ECE7DC] max-h-[380px] sm:max-h-[440px] overflow-y-auto overscroll-contain -mx-1 px-1"
-            >
-              {filteredMembers.map((member) => {
-                const isSelected = selectedMemberId === member.memberId;
-                return (
-                  <button
-                    key={member.memberId}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => setSelectedMemberId(member.memberId)}
-                    className={[
-                      'w-full min-h-[56px] py-3 px-3.5 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer rounded-xl',
-                      isSelected ? 'bg-[#EAF3EE]' : 'hover:bg-[#F7F5EE]',
-                    ].join(' ')}
-                  >
-                    <span className="text-base font-medium text-[#232924] leading-snug break-words">
-                      {member.displayName}
-                    </span>
+            {enteringMemberId === recentMember.memberId ? (
+              <Loader2
+                className="w-5 h-5 text-[#2E6B55] animate-spin shrink-0"
+                aria-hidden="true"
+              />
+            ) : (
+              <ChevronRight
+                className="w-5 h-5 text-[#2E6B55] shrink-0"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+        )}
 
-                    <span
-                      className={[
-                        'w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors',
-                        isSelected
-                          ? 'bg-[#2E6B55] border-[#2E6B55] text-white'
-                          : 'border-[#C8C0AE] bg-[#FFFFFF]',
-                      ].join(' ')}
-                      aria-hidden="true"
-                    >
-                      {isSelected && <Check className="w-3.5 h-3.5" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+        {/* Fast Vietnamese search input — never autoFocus so mobile keyboard stays closed on open */}
+        <div className="relative">
+          <span
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F665D]"
+            aria-hidden="true"
+          >
+            <Search className="w-4 h-4" />
+          </span>
+          <input
+            id="member-identity-search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            disabled={isEntering}
+            value={searchQuery}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              if (entryError) setEntryError(null);
+            }}
+            placeholder="Tìm tên hoặc pháp danh..."
+            aria-label="Tìm tên hoặc pháp danh"
+            className="w-full min-h-[48px] rounded-xl bg-[#FFFFFF] border border-[#E2DDD0] pl-10 pr-11 text-base text-[#232924] placeholder:text-[#8C9187] transition-colors hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15 disabled:opacity-65"
+          />
+          {searchQuery.length > 0 && !isEntering && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Xóa nội dung tìm kiếm"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#5F665D] hover:text-[#232924] hover:bg-[#F3EFE6] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           )}
+        </div>
 
-          {/* Primary + Secondary Actions */}
-          <div className="pt-2 space-y-2.5 border-t border-[#ECE7DC]">
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              disabled={!canContinue}
-              rightIcon={<ArrowRight className="w-4 h-4" />}
-              className="w-full"
-            >
-              Tiếp tục
-            </Button>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {/* Official member list — direct tactile One-tap buttons */}
+        {!authReady || membersLoading ? (
+          <LoadingSpinner label="Đang tải danh sách..." />
+        ) : filteredMembers.length === 0 ? (
+          <div className="py-8 px-4 text-center space-y-3 rounded-xl bg-[#FAF8F2] border border-[#EAE4D7]">
+            <p className="text-[15px] font-medium text-[#232924]">
+              Không tìm thấy tên phù hợp
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <Button
                 type="button"
                 variant="secondary"
                 size="md"
                 leftIcon={<UserPlus className="w-4 h-4" />}
                 onClick={handleOpenRequestModal}
-                className="w-full"
               >
                 Tôi chưa có tên
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                leftIcon={<Eye className="w-4 h-4" />}
-                onClick={handleEnterExhibition}
-                className="w-full"
-              >
-                Chỉ xem triển lãm
-              </Button>
+              {searchQuery.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="md"
+                  onClick={() => setSearchQuery('')}
+                >
+                  Xóa tìm kiếm
+                </Button>
+              )}
             </div>
           </div>
-        </Card>
-      </form>
+        ) : (
+          <div
+            role="list"
+            aria-label="Danh sách thành viên"
+            className="space-y-2.5 max-h-[420px] sm:max-h-[460px] overflow-y-auto overscroll-contain pr-0.5"
+          >
+            {filteredMembers.map((member) => {
+              const isCurrentSession =
+                selectedMember?.memberId === member.memberId;
+              const isThisEntering = enteringMemberId === member.memberId;
+              return (
+                <div key={member.memberId} role="listitem">
+                  <button
+                    type="button"
+                    disabled={isEntering}
+                    onClick={() => void handleEnterAsMember(member)}
+                    aria-busy={isThisEntering}
+                    className={[
+                      'w-full min-h-[60px] py-3.5 px-4 flex items-center justify-between gap-3 text-left rounded-xl border transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55] disabled:cursor-wait',
+                      isThisEntering
+                        ? 'bg-[#EAF3EE] border-[#2E6B55]'
+                        : isCurrentSession
+                          ? 'bg-[#F4FAF6] border-[#A7CEB9] hover:border-[#2E6B55] hover:bg-[#EAF3EE]'
+                          : 'bg-[#FFFFFF] border-[#E0DACD] hover:border-[#2E6B55] hover:bg-[#F7FAF8] active:bg-[#EAF3EE]',
+                      isEntering && !isThisEntering ? 'opacity-55' : '',
+                    ].join(' ')}
+                  >
+                    <span className="text-base sm:text-[17px] font-medium text-[#232924] leading-snug break-words">
+                      {member.displayName}
+                    </span>
+
+                    <span className="inline-flex items-center gap-2 shrink-0">
+                      {isCurrentSession && !isThisEntering && (
+                        <span className="text-xs font-medium text-[#2E6B55] whitespace-nowrap">
+                          Đang chọn
+                        </span>
+                      )}
+                      {isThisEntering ? (
+                        <Loader2
+                          className="w-5 h-5 text-[#2E6B55] animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ChevronRight
+                          className="w-5 h-5 text-[#7A8177]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Secondary Actions (no intermediate "Tiếp tục" button) */}
+        <div className="pt-3 border-t border-[#ECE7DC] grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            disabled={isEntering}
+            leftIcon={<UserPlus className="w-4 h-4" />}
+            onClick={handleOpenRequestModal}
+            className="w-full"
+          >
+            Tôi chưa có tên
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            disabled={isEntering}
+            leftIcon={<Eye className="w-4 h-4" />}
+            onClick={handleEnterExhibition}
+            className="w-full"
+          >
+            Chỉ xem triển lãm
+          </Button>
+        </div>
+      </Card>
 
       {/* Join Request Modal ("Tôi chưa có tên") */}
       <Modal
@@ -504,10 +573,11 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                 type="button"
                 variant="primary"
                 size="md"
+                disabled={isEntering}
                 rightIcon={<ArrowRight className="w-4 h-4" />}
                 onClick={() => handlePickExistingFromModal(approvedOfficialMember)}
               >
-                Tiếp tục với “{approvedOfficialMember.displayName}”
+                Vào ngay với “{approvedOfficialMember.displayName}”
               </Button>
             </>
           ) : !memberRegistrationConfig.allowNewRequests || isLimitReached ? (
@@ -644,8 +714,9 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                     <button
                       key={match.memberId}
                       type="button"
+                      disabled={isEntering}
                       onClick={() => handlePickExistingFromModal(match)}
-                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-[#FFFFFF] border border-[#D4CEBE] hover:border-[#2E6B55] text-sm font-medium text-[#232924] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-lg bg-[#FFFFFF] border border-[#D4CEBE] hover:border-[#2E6B55] text-sm font-medium text-[#232924] transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-wait"
                     >
                       <span>Chọn “{match.displayName}”</span>
                     </button>
