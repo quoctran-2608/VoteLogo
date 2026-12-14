@@ -58,6 +58,10 @@ import {
   type Top3RankIndex,
   type VotingDraftState,
 } from '../../utils/votingDraft';
+import {
+  hasOptionNewImages,
+  hasSupplementalImagesSinceLastVote,
+} from '../../utils/optionSelectiveLock';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
@@ -610,6 +614,12 @@ export function LogoGalleryPage({
       participationStatus.sessionOwnerUid !== user.uid
   );
   const hasExistingBallot = Boolean(participationStatus);
+  const voterUpdatedAtMs = participationStatus?.updatedAtMs ?? null;
+  const showSupplementalImagesNotice = Boolean(
+    canVoteNow &&
+      !participationLoading &&
+      hasSupplementalImagesSinceLastVote(options, voterUpdatedAtMs)
+  );
 
   const primaryCtaLabel = (() => {
     if (hasExistingBallot) return 'Cập nhật phiếu';
@@ -840,6 +850,23 @@ export function LogoGalleryPage({
           </div>
         )}
 
+      {/* Non-blocking Notice for Prior Voters When Supplemental Images Were Added */}
+      {showSupplementalImagesNotice && (
+        <div
+          role="status"
+          className="rounded-2xl border border-[#E8CFA1] bg-[#FBF3E4]/95 backdrop-blur-md px-4 py-3 flex items-start gap-2.5 text-sm text-[#633F0D]"
+        >
+          <Images
+            className="w-4 h-4 text-[#8F5D14] shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <p className="leading-relaxed">
+            Phương án có ảnh mới. Bình chọn của quý vị vẫn được giữ nguyên và có
+            thể chỉnh sửa nếu muốn.
+          </p>
+        </div>
+      )}
+
       {/* Deadline Passed Warning (Voting mode only) */}
       {isVotingOpen && openRound && isDeadlinePassed && (
         <div
@@ -933,6 +960,10 @@ export function LogoGalleryPage({
                 }
                 disabled={isDeadlinePassed || isSubmitting}
                 exhibitionMode={effectiveExhibitionMode}
+                hasNewImages={hasOptionNewImages(
+                  option,
+                  canVoteNow ? voterUpdatedAtMs : null
+                )}
                 onToggleSelect={handleToggleSelect}
                 onToggleFavorite={handleToggleFavorite}
                 onSetRank={handleSetRank}

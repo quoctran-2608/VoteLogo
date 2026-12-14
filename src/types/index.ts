@@ -155,6 +155,8 @@ export interface OptionImageAsset {
   isCover: boolean;
   sortOrder: number;
   createdAtMs?: number;
+  /** True when appended by Admin after the voting round already received responses */
+  addedAfterResponses?: boolean;
 }
 
 /** Real Firestore entity: /projects/{projectId}/rounds/{roundId}/options/{optionId} */
@@ -170,6 +172,10 @@ export interface LogoOptionRecord {
   coverPublicId: string;
   images: OptionImageAsset[];
   imageCount: number;
+  /** Unique "${id}:${publicId}" keys used by Firestore Security Rules for O(1) preservation checks */
+  imageKeys: string[];
+  /** Server timestamp when Admin last appended supplemental image(s) after responses existed */
+  lastImageAddedAtMs: number | null;
   sortOrder: number;
   active: boolean;
   clonedFromOptionId: string;

@@ -715,6 +715,8 @@ export function buildAnalyticsViewFromPublished(params: {
             ]
           : [],
         imageCount: stat.coverImageUrl ? 1 : 0,
+        imageKeys: [],
+        lastImageAddedAtMs: null,
         sortOrder: stat.sortOrder,
         active: stat.active,
         clonedFromOptionId: '',

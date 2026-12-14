@@ -297,10 +297,16 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                 onClick={() => {
                   setSelectedMemberId(recentMember.memberId);
                   setSearchQuery('');
+                  selectMember(recentMember);
+                  onNavigate({ area: 'member', page: 'projects' });
                 }}
                 className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-[#FFFFFF] border border-[#D4CEBE] hover:border-[#2E6B55] text-sm font-medium text-[#232924] transition-colors cursor-pointer truncate"
               >
                 <span className="truncate">{recentMember.displayName}</span>
+                <ArrowRight
+                  className="w-3.5 h-3.5 text-[#2E6B55] shrink-0"
+                  aria-hidden="true"
+                />
               </button>
             </div>
           )}

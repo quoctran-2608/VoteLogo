@@ -29,6 +29,7 @@ interface LogoOptionCardProps {
   disabled?: boolean;
   exhibitionMode?: boolean;
   priority?: boolean;
+  hasNewImages?: boolean;
   onToggleSelect: (optionId: string) => void;
   onToggleFavorite: (optionId: string) => void;
   onSetRank: (optionId: string, rankIndex: Top3RankIndex) => void;
@@ -46,6 +47,7 @@ export function LogoOptionCard({
   disabled = false,
   exhibitionMode = false,
   priority = false,
+  hasNewImages = false,
   onToggleSelect,
   onToggleFavorite,
   onSetRank,
@@ -225,6 +227,11 @@ export function LogoOptionCard({
                 <span aria-hidden="true">·</span>
                 <span>{option.images.length} ảnh</span>
               </>
+            )}
+            {hasNewImages && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FBF3E4] border border-[#E8CFA1] text-[#6E4F1D] text-[11px] font-medium">
+                Có ảnh mới
+              </span>
             )}
             {!exhibitionMode &&
               votingMethod === 'top_3_ranking' &&

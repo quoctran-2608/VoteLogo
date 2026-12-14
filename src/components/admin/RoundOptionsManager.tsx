@@ -445,20 +445,19 @@ export function RoundOptionsManager({
     setIsSaving(true);
     try {
       if (editingOption) {
+        const addedCount = Math.max(
+          0,
+          draftImages.length - editingOption.images.length
+        );
         const res = await updateLogoOptionByAdmin(
           project,
           round,
           editingOption,
-          isResponseLocked
-            ? {
-                conceptName: draftConceptName,
-                description: draftDescription,
-              }
-            : {
-                conceptName: draftConceptName,
-                description: draftDescription,
-                images: draftImages,
-              },
+          {
+            conceptName: draftConceptName,
+            description: draftDescription,
+            images: draftImages,
+          },
           options
         );
         if (!res.ok) {
@@ -467,7 +466,9 @@ export function RoundOptionsManager({
         }
         setFeedbackNotice(
           isResponseLocked
-            ? `Đã cập nhật tên concept và mô tả cho Phương án ${editingOption.code} (ảnh thiết kế giữ nguyên).`
+            ? addedCount > 0
+              ? `Đã bổ sung ${addedCount} ảnh mới cho Phương án ${editingOption.code} (các phiếu bình chọn trước đó được giữ nguyên).`
+              : `Đã cập nhật mô tả, chú thích và thứ tự ảnh cho Phương án ${editingOption.code} (ảnh gốc và phiếu bình chọn được giữ nguyên).`
             : `Đã cập nhật Phương án ${editingOption.code} (${draftImages.length} ảnh).`
         );
       } else {
@@ -642,14 +643,14 @@ export function RoundOptionsManager({
             <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="font-semibold">
-                Vòng này đã có phiếu / góp ý của thành viên — thiết kế đã được khóa
+                Vòng này đã có phiếu bình chọn — áp dụng khóa có chọn lọc
               </p>
               <p className="text-xs text-[#495249] leading-relaxed">
-                Để bảo vệ tính toàn vẹn của phiếu đã gửi (kiểm tra bởi Firestore
-                Security Rules), hệ thống khóa việc thêm/ẩn phương án, đổi thứ tự
-                và thay đổi hình ảnh. Bạn vẫn có thể sửa lỗi chính tả nhẹ ở tên
-                concept hoặc mô tả ý tưởng; nếu cần cập nhật bộ logo, hãy quay lại
-                và dùng <strong>Nhân bản bản nháp</strong> sang vòng mới.
+                Hệ thống khóa danh sách phương án, mã A/B/C…, ảnh đại diện và
+                các ảnh gốc đã công bố để bảo toàn phiếu bầu trước đó. Bạn vẫn
+                có thể bổ sung hình ảnh mới (biến thể, nền tối, mockup…), sắp
+                xếp thứ tự ảnh, chỉnh sửa chú thích và sửa lỗi chính tả mô tả
+                trong từng phương án hiện có.
               </p>
             </div>
           </div>
@@ -1009,7 +1010,7 @@ export function RoundOptionsManager({
                         leftIcon={<Pencil className="w-3.5 h-3.5" />}
                         onClick={() => openEditModal(option)}
                       >
-                        {isResponseLocked ? 'Sửa mô tả' : 'Sửa & Ảnh'}
+                        {isResponseLocked ? 'Bổ sung ảnh & Sửa' : 'Sửa & Ảnh'}
                       </Button>
                     </div>
                   </div>
@@ -1111,16 +1112,20 @@ export function RoundOptionsManager({
               </span>
             </div>
 
-            {isResponseLocked ? (
-              <div className="rounded-xl border border-[#2E6B55]/30 bg-[#EAF3EE] px-4 py-3 text-xs text-[#232924] leading-relaxed flex items-start gap-2.5">
-                <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
+            {isResponseLocked && (
+              <div
+                role="note"
+                className="rounded-xl border border-[#E8CFA1] bg-[#FBF3E4] px-4 py-3 text-xs sm:text-sm text-[#633F0D] leading-relaxed flex items-start gap-2.5"
+              >
+                <Lock className="w-4 h-4 text-[#8F5D14] shrink-0 mt-0.5" />
                 <span>
-                  Vòng này đã có phản hồi của thành viên nên hình ảnh phương án
-                  đã được khóa (chỉ xem). Bạn vẫn có thể sửa nhẹ tên concept và
-                  mô tả ý tưởng phía trên.
+                  Chỉ bổ sung hình ảnh của cùng phương án thiết kế. Những bình
+                  chọn trước đó sẽ được giữ nguyên.
                 </span>
               </div>
-            ) : !cloudinaryStatus?.configured ? (
+            )}
+
+            {!cloudinaryStatus?.configured ? (
               <div className="rounded-xl border border-dashed border-[#B87D2A] bg-[#F7F5EE] p-5 text-center space-y-2">
                 <AlertCircle className="w-6 h-6 text-[#8F5D14] mx-auto" />
                 <div className="text-sm font-medium text-[#232924]">
@@ -1250,63 +1255,80 @@ export function RoundOptionsManager({
             {/* Uploaded Images List: Cover Picker, Caption, Reorder, Detach */}
             {draftImages.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                {draftImages.map((img, idx) => (
-                  <div
-                    key={img.id}
-                    className={[
-                      'rounded-xl border overflow-hidden bg-[#FFFFFF] flex flex-col',
-                      img.isCover
-                        ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]/20'
-                        : 'border-[#E2DDD0]',
-                    ].join(' ')}
-                  >
-                    <div className="relative border-b border-[#E2DDD0]">
-                      <SpecimenImage
-                        src={getCloudinaryThumbnailUrl(img.secureUrl, 480)}
-                        alt={img.caption || `Ảnh ${idx + 1} - Phương án ${draftCode}`}
-                        code={`Ảnh ${idx + 1}`}
-                        aspectClassName="aspect-[4/3]"
-                        paddingClassName="p-2.5"
-                      />
-                      {!isResponseLocked ? (
-                        <button
-                          type="button"
-                          onClick={() => handleSetDraftCover(img.id)}
-                          className={[
-                            'absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer',
-                            img.isCover
-                              ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55]'
-                              : 'bg-[#FFFFFF]/95 text-[#232924] border-[#E2DDD0] hover:border-[#2E6B55]',
-                          ].join(' ')}
-                        >
-                          <Star
-                            className="w-3.5 h-3.5"
-                            fill={img.isCover ? 'currentColor' : 'none'}
-                          />
-                          {img.isCover ? 'Ảnh đại diện' : 'Đặt đại diện'}
-                        </button>
-                      ) : (
-                        img.isCover && (
+                {draftImages.map((img, idx) => {
+                  const isLockedSavedImage = Boolean(
+                    isResponseLocked &&
+                      editingOption?.images.some(
+                        (orig) =>
+                          orig.id === img.id && orig.publicId === img.publicId
+                      )
+                  );
+                  const isNewlyAddedInSession = Boolean(
+                    isResponseLocked && !isLockedSavedImage
+                  );
+
+                  return (
+                    <div
+                      key={img.id}
+                      className={[
+                        'rounded-xl border overflow-hidden bg-[#FFFFFF] flex flex-col',
+                        img.isCover
+                          ? 'border-[#2E6B55] ring-1 ring-[#2E6B55]/20'
+                          : isNewlyAddedInSession
+                            ? 'border-[#B87D2A]/70'
+                            : 'border-[#E2DDD0]',
+                      ].join(' ')}
+                    >
+                      <div className="relative border-b border-[#E2DDD0]">
+                        <SpecimenImage
+                          src={getCloudinaryThumbnailUrl(img.secureUrl, 480)}
+                          alt={
+                            img.caption || `Ảnh ${idx + 1} - Phương án ${draftCode}`
+                          }
+                          code={`Ảnh ${idx + 1}`}
+                          aspectClassName="aspect-[4/3]"
+                          paddingClassName="p-2.5"
+                        />
+                        {!isResponseLocked ? (
+                          <button
+                            type="button"
+                            onClick={() => handleSetDraftCover(img.id)}
+                            className={[
+                              'absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer',
+                              img.isCover
+                                ? 'bg-[#2E6B55] text-[#FFFFFF] border-[#2E6B55]'
+                                : 'bg-[#FFFFFF]/95 text-[#232924] border-[#E2DDD0] hover:border-[#2E6B55]',
+                            ].join(' ')}
+                          >
+                            <Star
+                              className="w-3.5 h-3.5"
+                              fill={img.isCover ? 'currentColor' : 'none'}
+                            />
+                            {img.isCover ? 'Ảnh đại diện' : 'Đặt đại diện'}
+                          </button>
+                        ) : img.isCover ? (
                           <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium bg-[#2E6B55] text-[#FFFFFF]">
                             <Star className="w-3.5 h-3.5" fill="currentColor" />
-                            Ảnh đại diện
+                            Ảnh đại diện (giữ nguyên)
                           </span>
-                        )
-                      )}
-                    </div>
+                        ) : isNewlyAddedInSession ? (
+                          <span className="absolute left-2.5 top-2.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium bg-[#FBF3E4] border border-[#E8CFA1] text-[#6E4F1D]">
+                            Ảnh bổ sung mới
+                          </span>
+                        ) : null}
+                      </div>
 
-                    <div className="p-3 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5F665D] tabular-nums">
-                        <span>
-                          #{idx + 1} · {img.format.toUpperCase()}
-                          {img.width > 0 && img.height > 0
-                            ? ` · ${img.width}×${img.height}`
-                            : ''}
-                          {img.bytes > 0
-                            ? ` · ${formatFileSizeLabel(img.bytes)}`
-                            : ''}
-                        </span>
-                        {!isResponseLocked && (
+                      <div className="p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5F665D] tabular-nums">
+                          <span>
+                            #{idx + 1} · {img.format.toUpperCase()}
+                            {img.width > 0 && img.height > 0
+                              ? ` · ${img.width}×${img.height}`
+                              : ''}
+                            {img.bytes > 0
+                              ? ` · ${formatFileSizeLabel(img.bytes)}`
+                              : ''}
+                          </span>
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
@@ -1326,33 +1348,42 @@ export function RoundOptionsManager({
                             >
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDetachDraftImage(img.id)}
-                              aria-label="Gỡ ảnh khỏi phương án"
-                              title="Gỡ ảnh khỏi phương án (không ghi đè/xóa ảnh lịch sử)"
-                              className="w-7 h-7 rounded border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#A63429] cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {!isLockedSavedImage ? (
+                              <button
+                                type="button"
+                                onClick={() => handleDetachDraftImage(img.id)}
+                                aria-label="Gỡ ảnh khỏi phương án"
+                                title="Gỡ ảnh khỏi bản nháp hiện tại"
+                                className="w-7 h-7 rounded border border-[#E2DDD0] flex items-center justify-center text-[#5F665D] hover:text-[#A63429] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            ) : (
+                              <span
+                                title="Ảnh đã công bố trước khi nhận phiếu được giữ nguyên"
+                                className="inline-flex items-center gap-1 px-1.5 h-7 rounded border border-[#E2DDD0] bg-[#F7F5EE] text-[10px] text-[#5F665D]"
+                              >
+                                <Lock className="w-3 h-3" />
+                                Giữ nguyên
+                              </span>
+                            )}
                           </div>
-                        )}
-                      </div>
+                        </div>
 
-                      <input
-                        type="text"
-                        maxLength={IMAGE_CAPTION_MAX}
-                        disabled={isResponseLocked}
-                        value={img.caption}
-                        onChange={(event) =>
-                          handleUpdateDraftCaption(img.id, event.target.value)
-                        }
-                        placeholder="Chú thích ảnh (ví dụ: Phiên bản đơn sắc, Mockup bìa sách...)"
-                        className="w-full min-h-[38px] rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3 text-xs text-[#232924] placeholder:text-[#8C9187] focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none disabled:opacity-70"
-                      />
+                        <input
+                          type="text"
+                          maxLength={IMAGE_CAPTION_MAX}
+                          value={img.caption}
+                          onChange={(event) =>
+                            handleUpdateDraftCaption(img.id, event.target.value)
+                          }
+                          placeholder="Chú thích ảnh (ví dụ: Phiên bản đơn sắc, Mockup bìa sách...)"
+                          className="w-full min-h-[38px] rounded-lg bg-[#F7F5EE] border border-[#E2DDD0] px-3 text-xs text-[#232924] placeholder:text-[#8C9187] focus:bg-[#FFFFFF] focus:border-[#2E6B55] focus:outline-none"
+                        />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

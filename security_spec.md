@@ -78,3 +78,23 @@
 | 17 | Anonymous user attempting to resubmit within 60s server cooldown or exceeding 5 attempts | `UPDATE /memberRequests/{uid}` (`attemptCount: 2`, `< 60s`) | `PERMISSION_DENIED` |
 | 18 | Unapproved requester or guest attempting to submit a ballot using their UID or non-existent `memberId` | `SET /projects/p1/rounds/r1/ballots/{uid}` | `PERMISSION_DENIED` |
 
+## 4. Selective Option Content Lock Invariants (Stage 10)
+
+1. **Append-Only Supplemental Images After `hasResponses == true`**:
+   - Once `round.hasResponses == true`, `allow create` on `/options/{optionId}` remains strictly denied (no brand-new options), and `round.votingMethod`, `round.maxSelections`, `round.activeOptionIds`, `round.validOptionCount`, `option.optionId`, `option.code`, `option.sortOrder`, `option.active`, `option.coverImageUrl`, and `option.coverPublicId` remain strictly immutable.
+   - Verified pre-authorized Admins (`isAdmin()`) MAY update an existing option's `conceptName`, `description`, `images`, `imageCount`, `imageKeys`, `lastImageAddedAt`, and `updatedAt` ONLY when:
+     - `incoming().images.size() >= existing().images.size()` and `<= 20` (no silent deletion or shrinking of existing images).
+     - `incoming().coverImageUrl == existing().coverImageUrl && incoming().coverPublicId == existing().coverPublicId` (core cover design cannot be swapped).
+     - All existing `imageKeys` (`"${img.id}:${img.publicId}"`) remain present (`incoming().imageKeys.hasAll(existing().imageKeys)`), preventing silent replacement of previously voted-on images even when reordering or editing captions.
+     - When `incoming().images.size() > existing().images.size()` (new image(s) added), `incoming().lastImageAddedAt == request.time` (server timestamp). When image count is unchanged (typo/caption/reorder only), `lastImageAddedAt` remains unchanged.
+   - O(1) expression budget: stays well below Firestore's 1,000-expression limit and uses 1 `get()` call on the parent round.
+   - Zero extra Firestore writes on member viewing: new-image indicators compare `option.lastImageAddedAt` against existing live `participationStatus.updatedAt`.
+
+### Additional Adversarial Payloads (Selective Option Lock)
+
+| # | Attack Vector | Target Path / Endpoint | Expected Result |
+| :--- | :--- | :--- | :--- |
+| 19 | Non-admin attempting to append supplemental images or edit captions on an existing option | `UPDATE /projects/p1/rounds/r1/options/opt_a` | `PERMISSION_DENIED` |
+| 20 | Admin attempting to delete an existing image or shrink `images.size()` after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1/options/opt_a` (`images.size() < existing`) | `PERMISSION_DENIED` |
+| 21 | Admin attempting to swap an existing image key (`imageKeys`), change `coverImageUrl`/`coverPublicId`, or toggle `active`/`sortOrder` after `hasResponses == true` | `UPDATE /projects/p1/rounds/r1/options/opt_a` (mutated cover/key/active) | `PERMISSION_DENIED` |
+| 22 | Admin attempting to forge `lastImageAddedAt` (non-`request.time` when adding, or mutating when no image was added) | `UPDATE /projects/p1/rounds/r1/options/opt_a` (forged `lastImageAddedAt`) | `PERMISSION_DENIED` |

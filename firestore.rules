@@ -182,7 +182,8 @@ service cloud.firestore {
           'caption',
           'isCover',
           'sortOrder',
-          'createdAtMs'
+          'createdAtMs',
+          'addedAfterResponses'
         ])
         && img.id is string
         && img.id.size() >= 2
@@ -209,7 +210,8 @@ service cloud.firestore {
         && img.sortOrder is number
         && img.sortOrder >= 0
         && img.sortOrder <= 100
-        && (!('createdAtMs' in img) || img.createdAtMs is number);
+        && (!('createdAtMs' in img) || img.createdAtMs is number)
+        && (!('addedAfterResponses' in img) || img.addedAfterResponses is bool);
     }
 
     // O(1) bounded OptionImageAsset list validation (max 20 items).
@@ -517,6 +519,8 @@ service cloud.firestore {
           'coverPublicId',
           'images',
           'imageCount',
+          'imageKeys',
+          'lastImageAddedAt',
           'sortOrder',
           'active',
           'clonedFromOptionId',
@@ -542,6 +546,21 @@ service cloud.firestore {
         && data.imageCount is number
         && data.imageCount == data.images.size()
         && (data.images.size() == 0 || data.coverImageUrl != '')
+        && (
+          !('imageKeys' in data)
+          || (
+            data.imageKeys is list
+            && data.imageKeys.size() == data.images.size()
+            && data.imageKeys.toSet().size() == data.imageKeys.size()
+            && (data.images.size() == 0 || (data.images[0].id + ':' + data.images[0].publicId) in data.imageKeys)
+            && (data.images.size() <= 1 || (data.images[data.images.size() - 1].id + ':' + data.images[data.images.size() - 1].publicId) in data.imageKeys)
+          )
+        )
+        && (
+          !('lastImageAddedAt' in data)
+          || data.lastImageAddedAt == null
+          || data.lastImageAddedAt is timestamp
+        )
         && data.sortOrder is number
         && data.sortOrder >= 0
         && data.sortOrder <= 500
@@ -555,6 +574,81 @@ service cloud.firestore {
         && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    // Stage 10 Selective Option Content Lock (O(1) bounded expression count):
+    // When parent round hasResponses == true, Admin may still append supplemental images,
+    // reorder images, edit captions, and fix typos while keeping optionId, code, cover image,
+    // sortOrder, active, and every previously published image intact.
+    function isValidSelectiveOptionUpdate(prev, next) {
+      let keysPreserved = (
+        ('imageKeys' in prev && prev.imageKeys is list)
+          ? ('imageKeys' in next && next.imageKeys.hasAll(prev.imageKeys))
+          : (
+            next.images == prev.images
+            || prev.images.size() == 0
+            || (
+              'imageKeys' in next
+              && (prev.images[0].id + ':' + prev.images[0].publicId) in next.imageKeys
+              && (prev.images[prev.images.size() - 1].id + ':' + prev.images[prev.images.size() - 1].publicId) in next.imageKeys
+            )
+          )
+      );
+      let timestampValid = (
+        (
+          next.images.size() > prev.images.size()
+          && 'lastImageAddedAt' in next
+          && next.lastImageAddedAt == request.time
+        )
+        || (
+          next.images.size() == prev.images.size()
+          && (
+            (!('lastImageAddedAt' in prev) && (!('lastImageAddedAt' in next) || next.lastImageAddedAt == null))
+            || ('lastImageAddedAt' in prev && 'lastImageAddedAt' in next && next.lastImageAddedAt == prev.lastImageAddedAt)
+          )
+        )
+      );
+      return next.diff(prev).affectedKeys().hasOnly([
+          'conceptName',
+          'description',
+          'images',
+          'imageCount',
+          'imageKeys',
+          'lastImageAddedAt',
+          'updatedAt'
+        ])
+        && next.coverImageUrl == prev.coverImageUrl
+        && next.coverPublicId == prev.coverPublicId
+        && next.images.size() >= prev.images.size()
+        && next.images.size() <= 20
+        && keysPreserved
+        && timestampValid;
+    }
+
+    // Single parent-round get() for option updates (pre-response full edit OR post-response selective edit)
+    function isAllowedOptionUpdate(projectId, roundId, prev, next) {
+      let roundData = get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data;
+      return (
+        !safeHasResponses(roundData)
+        && next.diff(prev).affectedKeys().hasOnly([
+          'conceptName',
+          'description',
+          'coverImageUrl',
+          'coverPublicId',
+          'images',
+          'imageCount',
+          'imageKeys',
+          'lastImageAddedAt',
+          'sortOrder',
+          'active',
+          'updatedAt'
+        ])
+        && (!('lastImageAddedAt' in next) || next.lastImageAddedAt == null)
+      )
+      || (
+        safeHasResponses(roundData)
+        && isValidSelectiveOptionUpdate(prev, next)
+      );
     }
 
     function isValidTop3Rankings(r) {
@@ -1383,6 +1477,7 @@ service cloud.firestore {
             && incoming().createdByUid == request.auth.uid
             && incoming().createdAt == request.time
             && incoming().updatedAt == request.time
+            && (!('lastImageAddedAt' in incoming()) || incoming().lastImageAddedAt == null)
             && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
             && !safeHasResponses(getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data);
@@ -1401,30 +1496,7 @@ service cloud.firestore {
             && incoming().updatedAt == request.time
             && isValidLogoOption(incoming(), projectId, roundId, optionId)
             && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-            && (
-              (
-                !safeHasResponses(get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data)
-                && incoming().diff(existing()).affectedKeys().hasOnly([
-                  'conceptName',
-                  'description',
-                  'coverImageUrl',
-                  'coverPublicId',
-                  'images',
-                  'imageCount',
-                  'sortOrder',
-                  'active',
-                  'updatedAt'
-                ])
-              )
-              || (
-                safeHasResponses(get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data)
-                && incoming().diff(existing()).affectedKeys().hasOnly([
-                  'conceptName',
-                  'description',
-                  'updatedAt'
-                ])
-              )
-            );
+            && isAllowedOptionUpdate(projectId, roundId, existing(), incoming());
 
           allow delete: if false;
         }

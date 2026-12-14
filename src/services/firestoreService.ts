@@ -51,6 +51,10 @@ import {
   type VotingDraftState,
 } from '../utils/votingDraft';
 import {
+  buildOptionImageKeys,
+  validateSelectiveOptionImageUpdate,
+} from '../utils/optionSelectiveLock';
+import {
   APPROVAL_APPROVER_MAX,
   APPROVAL_DATE_MAX,
   APPROVAL_REASON_MAX,
@@ -405,7 +409,7 @@ function mapOptionImageAsset(
       ? rawFormat
       : 'png';
 
-  return {
+  const mapped: OptionImageAsset = {
     id:
       typeof item.id === 'string' && item.id.length >= 2
         ? item.id
@@ -423,6 +427,10 @@ function mapOptionImageAsset(
     createdAtMs:
       typeof item.createdAtMs === 'number' ? item.createdAtMs : undefined,
   };
+  if (item.addedAfterResponses === true) {
+    mapped.addedAfterResponses = true;
+  }
+  return mapped;
 }
 
 function mapLogoOptionDoc(
@@ -436,6 +444,10 @@ function mapLogoOptionDoc(
     .map((item, idx) => mapOptionImageAsset(item, idx))
     .filter((item): item is OptionImageAsset => item !== null)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const imageKeys = Array.isArray(data.imageKeys)
+    ? data.imageKeys.filter((k): k is string => typeof k === 'string')
+    : buildOptionImageKeys(images);
 
   return {
     optionId: typeof data.optionId === 'string' ? data.optionId : id,
@@ -453,6 +465,8 @@ function mapLogoOptionDoc(
     images,
     imageCount:
       typeof data.imageCount === 'number' ? data.imageCount : images.length,
+    imageKeys,
+    lastImageAddedAtMs: timestampToMs(data.lastImageAddedAt),
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
     active: Boolean(data.active),
     clonedFromOptionId:
@@ -2016,6 +2030,8 @@ export async function duplicateRoundAsDraftByAdmin(
           coverPublicId: clonedCoverPublicId,
           images: clonedImages,
           imageCount: clonedImages.length,
+          imageKeys: buildOptionImageKeys(clonedImages),
+          lastImageAddedAt: null,
           sortOrder: idx,
           active: true,
           clonedFromOptionId: srcOpt.optionId,
@@ -2801,6 +2817,8 @@ export async function createLogoOptionByAdmin(
       coverPublicId: imgCheck.coverPublicId,
       images: imgCheck.images,
       imageCount: imgCheck.images.length,
+      imageKeys: buildOptionImageKeys(imgCheck.images),
+      lastImageAddedAt: null,
       sortOrder,
       active: input.active,
       clonedFromOptionId: '',
@@ -2870,36 +2888,56 @@ export async function updateLogoOptionByAdmin(
       ? updates.description.trim().slice(0, OPTION_DESCRIPTION_MAX)
       : option.description;
 
-  // Stage 06 Response Lock: Once responses exist, only minor text fixes (conceptName, description) are allowed
+  // Stage 10 Selective Option Lock:
+  // Once responses exist, Admin may still append supplemental images, reorder images,
+  // edit captions, and fix typos in conceptName/description while preserving optionId,
+  // code, cover design, active status, sortOrder, and every previously published image.
   if (round.hasResponses) {
-    const triesStructuralChange =
-      updates.images !== undefined ||
-      (updates.active !== undefined && updates.active !== option.active);
-    if (triesStructuralChange) {
+    const triesToggleActive =
+      updates.active !== undefined && updates.active !== option.active;
+    if (triesToggleActive) {
       return {
         ok: false,
         error:
-          'Vòng này đã có phản hồi nên chỉ cho phép sửa nhẹ tên concept và mô tả ý tưởng; không thể thay đổi hình ảnh hoặc ẩn phương án. Hãy nhân bản sang vòng mới nếu muốn đổi thiết kế.',
+          'Vòng này đã có phiếu bình chọn nên không thể ẩn hoặc xóa phương án logo.',
       };
     }
 
-    try {
-      await updateDoc(
-        doc(
-          db,
-          'projects',
-          project.projectId,
-          'rounds',
-          round.roundId,
-          'options',
-          option.optionId
-        ),
-        {
-          conceptName: nextConceptName,
-          description: nextDescription,
-          updatedAt: serverTimestamp(),
-        }
+    const optionRef = doc(
+      db,
+      'projects',
+      project.projectId,
+      'rounds',
+      round.roundId,
+      'options',
+      option.optionId
+    );
+
+    const selectivePayload: Record<string, unknown> = {
+      conceptName: nextConceptName,
+      description: nextDescription,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (updates.images !== undefined) {
+      const selectiveCheck = validateSelectiveOptionImageUpdate(
+        option,
+        updates.images
       );
+      if (!selectiveCheck.ok) {
+        return { ok: false, error: selectiveCheck.error };
+      }
+
+      selectivePayload.images = selectiveCheck.images;
+      selectivePayload.imageCount = selectiveCheck.images.length;
+      selectivePayload.imageKeys = selectiveCheck.imageKeys;
+      if (selectiveCheck.addedCount > 0) {
+        selectivePayload.lastImageAddedAt = serverTimestamp();
+      }
+    }
+
+    try {
+      await updateDoc(optionRef, selectivePayload);
       return { ok: true };
     } catch (error) {
       handleFirestoreError(
@@ -2965,6 +3003,8 @@ export async function updateLogoOptionByAdmin(
       coverPublicId: imgCheck.coverPublicId,
       images: imgCheck.images,
       imageCount: imgCheck.images.length,
+      imageKeys: buildOptionImageKeys(imgCheck.images),
+      lastImageAddedAt: null,
       active: nextActive,
       updatedAt: now,
     }

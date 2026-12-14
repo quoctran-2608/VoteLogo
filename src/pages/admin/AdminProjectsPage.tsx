@@ -362,150 +362,147 @@ export function AdminProjectsPage({
           onAction={resetFilters}
         />
       ) : (
-        <Card padding="none" className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#F7F5EE] border-b border-[#E2DDD0] text-xs font-medium text-[#5F665D]">
-                  <th className="py-3.5 px-5">Dự án</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">
-                    Vòng bình chọn
-                  </th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
-                  <th className="py-3.5 px-5 text-right whitespace-nowrap">
-                    Thao tác
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2DDD0] text-sm">
-                {filteredProjects.map((project) => {
-                  const coverSrc = project.coverImageUrl
-                    ? getOptimizedCloudinaryUrl(project.coverImageUrl, 400)
-                    : getProjectCoverArt(project.slug);
-                  const isArchived = project.status === 'archived';
-                  const openMethodLabel = project.openRoundMethod
-                    ? VOTING_METHOD_META[project.openRoundMethod].shortLabel
-                    : '';
+        <Card padding="none" className="divide-y divide-[#E2DDD0] overflow-hidden">
+          {filteredProjects.map((project) => {
+            const coverSrc = project.coverImageUrl
+              ? getOptimizedCloudinaryUrl(project.coverImageUrl, 400)
+              : getProjectCoverArt(project.slug);
+            const isArchived = project.status === 'archived';
+            const openMethodLabel = project.openRoundMethod
+              ? VOTING_METHOD_META[project.openRoundMethod].shortLabel
+              : '';
 
-                  return (
-                    <tr
-                      key={project.projectId}
-                      className={[
-                        'hover:bg-[#F7F5EE]/70 transition-colors',
-                        isArchived ? 'opacity-75' : '',
-                      ].join(' ')}
+            return (
+              <div
+                key={project.projectId}
+                className={[
+                  'p-4 sm:p-5 space-y-3.5 hover:bg-[#F7F5EE]/60 transition-colors',
+                  isArchived ? 'opacity-75' : '',
+                ].join(' ')}
+              >
+                <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+                  {coverSrc ? (
+                    <div className="w-16 sm:w-24 rounded-lg overflow-hidden border border-[#E2DDD0] shrink-0">
+                      <SpecimenImage
+                        src={coverSrc}
+                        alt={project.name}
+                        code={project.slug}
+                        aspectClassName="aspect-[4/3]"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-16 sm:w-24 aspect-[4/3] rounded-lg border border-[#E2DDD0] bg-[#F7F5EE] flex items-center justify-center text-[11px] text-[#5F665D] shrink-0">
+                      Dự án
+                    </div>
+                  )}
+
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <h3 className="text-base sm:text-lg font-semibold text-[#232924] leading-snug break-words">
+                        {project.name}
+                      </h3>
+                      <span
+                        className={[
+                          'inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border shrink-0',
+                          isArchived
+                            ? 'bg-[#F7F5EE] text-[#5F665D] border-[#E2DDD0]'
+                            : 'bg-[#EAF5EF] text-[#1F6E50] border-[#B3DBC7]',
+                        ].join(' ')}
+                      >
+                        {STATUS_LABELS[project.status]}
+                      </span>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-[#5F665D] leading-relaxed line-clamp-2">
+                      {project.subtitle || project.description || project.slug}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5F665D] pt-0.5 tabular-nums">
+                      <span
+                        className={
+                          project.openRoundId
+                            ? 'font-medium text-[#232924]'
+                            : 'text-[#5F665D]'
+                        }
+                      >
+                        {project.openRoundId
+                          ? `Đang mở: ${project.openRoundName || '1 vòng'}`
+                          : 'Chưa có vòng mở'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {project.roundCount > 0
+                          ? `${project.roundCount} vòng đã tạo`
+                          : '0 vòng'}
+                      </span>
+                      {openMethodLabel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{openMethodLabel}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#E2DDD0]/80 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      leftIcon={<Layers className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        setManagingRoundsProjectId(project.projectId)
+                      }
                     >
-                      <td className="py-4 px-5">
-                        <div className="flex items-center gap-3.5">
-                          {coverSrc ? (
-                            <div className="w-16 rounded-md overflow-hidden border border-[#E2DDD0] shrink-0 hidden sm:block">
-                              <SpecimenImage
-                                src={coverSrc}
-                                alt={project.name}
-                                code={project.slug}
-                                aspectClassName="aspect-[4/3]"
-                              />
-                            </div>
-                          ) : (
-                            <div className="w-16 aspect-[4/3] rounded-md border border-[#E2DDD0] bg-[#F7F5EE] hidden sm:flex items-center justify-center text-[10px] text-[#5F665D] shrink-0">
-                              Dự án
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-semibold text-[#232924]">
-                              {project.name}
-                            </div>
-                            <div className="text-xs text-[#5F665D] mt-0.5 line-clamp-1">
-                              {project.subtitle || project.description || project.slug}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
+                      Vòng bình chọn
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<Pencil className="w-3.5 h-3.5" />}
+                      onClick={() => openEditModal(project)}
+                    >
+                      Sửa
+                    </Button>
+                  </div>
 
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <div className="text-xs font-medium text-[#232924] tabular-nums">
-                          {project.openRoundId
-                            ? `Đang mở: ${project.openRoundName || '1 vòng'}`
-                            : 'Chưa có vòng mở'}
-                        </div>
-                        <div className="text-[11px] text-[#5F665D] mt-0.5 tabular-nums">
-                          {project.roundCount > 0
-                            ? `${project.roundCount} vòng đã tạo`
-                            : '0 vòng'}
-                          {openMethodLabel ? ` · ${openMethodLabel}` : ''}
-                        </div>
-                      </td>
-
-                      <td className="py-4 px-4 whitespace-nowrap text-xs font-medium">
-                        <span
-                          className={
-                            isArchived
-                              ? 'text-[#5F665D]'
-                              : 'text-[#2E6B55]'
-                          }
-                        >
-                          {STATUS_LABELS[project.status]}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            leftIcon={<Layers className="w-3.5 h-3.5" />}
-                            onClick={() =>
-                              setManagingRoundsProjectId(project.projectId)
-                            }
-                          >
-                            Vòng bình chọn
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            leftIcon={<Pencil className="w-3.5 h-3.5" />}
-                            onClick={() => openEditModal(project)}
-                          >
-                            Sửa
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            leftIcon={
-                              isArchived ? (
-                                <ArchiveRestore className="w-3.5 h-3.5" />
-                              ) : (
-                                <Archive className="w-3.5 h-3.5" />
-                              )
-                            }
-                            onClick={() => setArchivingProject(project)}
-                          >
-                            {isArchived ? 'Khôi phục' : 'Lưu trữ'}
-                          </Button>
-                          {project.isPublished && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              rightIcon={<ExternalLink className="w-3.5 h-3.5" />}
-                              onClick={() =>
-                                onNavigate({
-                                  area: 'member',
-                                  page: 'gallery',
-                                  projectSlug: project.slug,
-                                })
-                              }
-                            >
-                              Gallery
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      leftIcon={
+                        isArchived ? (
+                          <ArchiveRestore className="w-3.5 h-3.5" />
+                        ) : (
+                          <Archive className="w-3.5 h-3.5" />
+                        )
+                      }
+                      onClick={() => setArchivingProject(project)}
+                    >
+                      {isArchived ? 'Khôi phục' : 'Lưu trữ'}
+                    </Button>
+                    {project.isPublished && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        rightIcon={<ExternalLink className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          onNavigate({
+                            area: 'member',
+                            page: 'gallery',
+                            projectSlug: project.slug,
+                          })
+                        }
+                      >
+                        Gallery
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </Card>
       )}
 

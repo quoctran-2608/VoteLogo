@@ -368,7 +368,7 @@
     },
     "LogoOption": {
       "title": "LogoOption",
-      "description": "A logo design option inside a specific voting round, identified by an immutable letter code (A, B, C...) with up to 20 signed Cloudinary images (cover + variants/mockups). Structural edits lock once parent round hasResponses is true.",
+      "description": "A logo design option inside a specific voting round, identified by an immutable letter code (A, B, C...) with up to 20 signed Cloudinary images (cover + variants/mockups). Once parent round hasResponses is true, option identity, cover design, and existing images are locked while Admin may still append supplemental images, reorder images, edit captions, and fix text typos.",
       "type": "object",
       "properties": {
         "optionId": {
@@ -416,21 +416,30 @@
           "minLength": 0,
           "maxLength": 1000,
           "pattern": "^(|https://.+)$",
-          "description": "Public HTTPS Cloudinary URL of the selected cover image (defaults to first image)."
+          "description": "Public HTTPS Cloudinary URL of the selected cover image (defaults to first image; immutable once hasResponses is true)."
         },
         "coverPublicId": {
           "type": "string",
           "minLength": 0,
           "maxLength": 255,
-          "description": "Cloudinary public_id of the selected cover image."
+          "description": "Cloudinary public_id of the selected cover image (immutable once hasResponses is true)."
         },
         "images": {
           "type": "array",
-          "description": "Bounded list (0..20) of Cloudinary image metadata maps (id, secureUrl, publicId, version, width, height, bytes <= 5MB, format in png/jpg/jpeg/webp, caption, isCover, sortOrder)."
+          "description": "Bounded list (0..20) of Cloudinary image metadata maps (id, secureUrl, publicId, version, width, height, bytes <= 5MB, format in png/jpg/jpeg/webp, caption, isCover, sortOrder, createdAtMs, optional addedAfterResponses)."
         },
         "imageCount": {
           "type": "number",
           "description": "Exact count of images in the images array (0..20)."
+        },
+        "imageKeys": {
+          "type": "array",
+          "description": "Optional bounded list of unique '${id}:${publicId}' keys matching images (0..20) used by Firestore Security Rules for O(1) preservation verification after hasResponses is true."
+        },
+        "lastImageAddedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp set whenever Admin appends new supplemental image(s) to this option after responses exist (null when no supplemental images have been added)."
         },
         "sortOrder": {
           "type": "number",

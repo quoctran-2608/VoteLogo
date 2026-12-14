@@ -773,11 +773,12 @@ export function ProjectRoundsManager({
               <Lock className="w-4 h-4 text-[#2E6B55] shrink-0 mt-0.5" />
               <div>
                 <strong>Vòng này đã có phiếu / góp ý của thành viên.</strong>{' '}
-                Phương thức bình chọn, giới hạn lựa chọn và bộ phương án logo đã
-                được khóa để bảo toàn tính công bằng (kiểm tra bởi Firestore
-                Security Rules). Bạn vẫn có thể sửa tên vòng, hướng dẫn hoặc
-                thời hạn; nếu cần thay đổi thiết kế hoặc phương thức, hãy nhân
-                bản sang vòng mới.
+                Phương thức bình chọn, giới hạn lựa chọn và danh sách phương án
+                logo đã được khóa để bảo toàn tính công bằng (kiểm tra bởi
+                Firestore Security Rules). Bạn vẫn có thể sửa tên vòng, hướng
+                dẫn, thời hạn và bổ sung hình ảnh minh họa cho các phương án
+                hiện có; nếu cần thay đổi thiết kế cốt lõi hoặc phương thức, hãy
+                nhân bản sang vòng mới.
               </div>
             </div>
           )}
@@ -935,7 +936,7 @@ export function ProjectRoundsManager({
             : confirmAction?.type === 'draft'
               ? 'Vòng sẽ quay về trạng thái Bản nháp và tạm ẩn khỏi danh sách thưởng lãm của thành viên. Toàn bộ phương án logo và cấu hình vẫn được giữ nguyên.'
               : confirmAction?.type === 'open'
-                ? 'Thao tác này dùng Firestore Atomic Transaction để mở bình chọn cho vòng này và tự động đóng vòng đang mở trước đó (nếu có) trong cùng dự án. Từ thời điểm nhận phiếu đầu tiên, cấu hình và bộ phương án logo sẽ được khóa.'
+                ? 'Thao tác này dùng Firestore Atomic Transaction để mở bình chọn cho vòng này và tự động đóng vòng đang mở trước đó (nếu có) trong cùng dự án. Từ thời điểm nhận phiếu đầu tiên, cấu hình vòng và danh sách phương án sẽ được khóa có chọn lọc (vẫn có thể bổ sung ảnh minh họa cho phương án hiện có).'
                 : confirmAction?.type === 'closed'
                   ? 'Vòng sẽ chuyển sang trạng thái Đã đóng và ngừng hiển thị mở thưởng lãm / bình chọn. Toàn bộ dữ liệu cấu hình và lịch sử vẫn được bảo toàn.'
                   : 'Vòng sẽ chuyển sang trạng thái Đã hủy và không thể mở lại trực tiếp (bạn vẫn có thể nhân bản thành bản nháp mới bất kỳ lúc nào).'}
