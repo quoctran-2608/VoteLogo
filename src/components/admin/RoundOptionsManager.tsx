@@ -515,13 +515,13 @@ export function RoundOptionsManager({
       }
       setIsModalOpen(false);
     } catch (err) {
-      console.error('[VoteLogo] Failed to save logo option:', err);
+      console.error('[VoteLogo] Failed to save logo option transaction:', err);
       const rawMsg = err instanceof Error ? err.message : String(err);
       const isPermDenied = rawMsg.toLowerCase().includes('permission');
       setFormError(
         isPermDenied
-          ? 'Firestore từ chối quyền lưu phương án (permission-denied). Vui lòng kiểm tra trạng thái vòng, quyền Quản trị hoặc tải lại trang.'
-          : 'Không thể lưu phương án lên Firestore. Vui lòng kiểm tra kết nối mạng và thử lại.'
+          ? 'Firestore từ chối quyền lưu giao dịch phương án (permission-denied). Nội dung và các ảnh đã tải lên vẫn được giữ nguyên — bạn có thể xem chi tiết chẩn đoán trong Console, kiểm tra quyền Quản trị / trạng thái vòng hoặc thử lưu lại.'
+          : 'Không thể lưu phương án lên Firestore. Nội dung và các ảnh đã tải lên vẫn được giữ nguyên — vui lòng kiểm tra kết nối mạng và thử lưu lại.'
       );
     } finally {
       setIsSaving(false);

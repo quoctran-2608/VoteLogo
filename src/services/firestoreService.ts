@@ -2824,8 +2824,20 @@ export async function createLogoOptionByAdmin(
     .filter((o) => o.active && o.images.length >= 1)
     .map((o) => o.optionId);
 
+  let txPhase: 'read' | 'commit' = 'read';
+  let diagRoundStatus: string = round.status;
+  let diagHasResponses: boolean = Boolean(round.hasResponses);
+  let diagActiveIdsBeforeCount: number = fallbackExistingValidIds.length;
+  let diagActiveIdsAfterCount: number = fallbackExistingValidIds.length;
+  let diagWrittenFieldsByDoc: {
+    option: string[];
+    round: string[];
+    project: string[] | null;
+  } = { option: [], round: [], project: null };
+
   try {
     const txResult = await runTransaction(db, async (tx) => {
+      txPhase = 'read';
       const [projectSnap, roundSnap, optionSnap] = await Promise.all([
         tx.get(projectRef),
         tx.get(roundRef),
@@ -2851,6 +2863,8 @@ export async function createLogoOptionByAdmin(
       const liveStatus =
         typeof liveRound.status === 'string' ? liveRound.status : round.status;
       const liveHasResponses = Boolean(liveRound.hasResponses);
+      diagRoundStatus = liveStatus;
+      diagHasResponses = liveHasResponses;
 
       if (liveStatus === 'closed' || liveStatus === 'cancelled') {
         return {
@@ -2891,6 +2905,7 @@ export async function createLogoOptionByAdmin(
       const dedupedBase = Array.from(new Set(baseActiveIds)).filter(
         (id) => id !== optionId
       );
+      diagActiveIdsBeforeCount = dedupedBase.length;
 
       if (isNewValid && dedupedBase.length >= 50) {
         return {
@@ -2904,9 +2919,10 @@ export async function createLogoOptionByAdmin(
         ? [...dedupedBase, optionId]
         : dedupedBase;
       const nextValidOptionCount = nextActiveOptionIds.length;
+      diagActiveIdsAfterCount = nextValidOptionCount;
       const now = serverTimestamp();
 
-      tx.set(optionRef, {
+      const optionPayload: Record<string, unknown> = {
         optionId,
         projectId: project.projectId,
         roundId: round.roundId,
@@ -2925,23 +2941,20 @@ export async function createLogoOptionByAdmin(
         createdByUid: uid,
         createdAt: now,
         updatedAt: now,
-      });
+      };
 
-      if (liveHasResponses) {
-        // Exact 4 keys permitted by isValidRoundOptionExpansion in firestore.rules
-        tx.update(roundRef, {
-          activeOptionIds: nextActiveOptionIds,
-          validOptionCount: Math.min(500, nextValidOptionCount),
-          lastContentUpdatedAt: now,
-          updatedAt: now,
-        });
-      } else {
-        tx.update(roundRef, {
-          activeOptionIds: nextActiveOptionIds,
-          validOptionCount: Math.min(500, nextValidOptionCount),
-          updatedAt: now,
-        });
-      }
+      const roundPayload: Record<string, unknown> = liveHasResponses
+        ? {
+            activeOptionIds: nextActiveOptionIds,
+            validOptionCount: Math.min(500, nextValidOptionCount),
+            lastContentUpdatedAt: now,
+            updatedAt: now,
+          }
+        : {
+            activeOptionIds: nextActiveOptionIds,
+            validOptionCount: Math.min(500, nextValidOptionCount),
+            updatedAt: now,
+          };
 
       const liveOpenRoundId =
         typeof liveProject.openRoundId === 'string'
@@ -2956,16 +2969,27 @@ export async function createLogoOptionByAdmin(
       const shouldSetProjectCover =
         !liveCoverUrl && Boolean(imgCheck.coverImageUrl) && input.active;
 
+      let projectUpdate: Record<string, unknown> | null = null;
       if (isOpenRound || shouldSetProjectCover) {
-        const projectUpdate: Record<string, unknown> = {
-          updatedAt: now,
-        };
+        projectUpdate = { updatedAt: now };
         if (isOpenRound) {
           projectUpdate.logoCount = Math.min(500, nextValidOptionCount);
         }
         if (shouldSetProjectCover) {
           projectUpdate.coverImageUrl = imgCheck.coverImageUrl;
         }
+      }
+
+      diagWrittenFieldsByDoc = {
+        option: Object.keys(optionPayload),
+        round: Object.keys(roundPayload),
+        project: projectUpdate ? Object.keys(projectUpdate) : null,
+      };
+
+      txPhase = 'commit';
+      tx.set(optionRef, optionPayload);
+      tx.update(roundRef, roundPayload);
+      if (projectUpdate) {
         tx.update(projectRef, projectUpdate);
       }
 
@@ -2974,10 +2998,30 @@ export async function createLogoOptionByAdmin(
 
     return txResult;
   } catch (error) {
+    const errCode =
+      typeof (error as { code?: unknown })?.code === 'string'
+        ? (error as { code: string }).code
+        : 'unknown';
+    const errMessage = error instanceof Error ? error.message : String(error);
+    console.error('[VoteLogo][createLogoOptionByAdmin] Transaction failed', {
+      operation: 'createLogoOptionByAdmin',
+      phase: txPhase,
+      errorCode: errCode,
+      errorMessage: errMessage,
+      projectId: project.projectId,
+      roundId: round.roundId,
+      optionId,
+      imageCount: imgCheck.images.length,
+      roundStatus: diagRoundStatus,
+      hasResponses: diagHasResponses,
+      activeOptionIdsCountBefore: diagActiveIdsBeforeCount,
+      activeOptionIdsCountAfter: diagActiveIdsAfterCount,
+      writtenFieldsByDoc: diagWrittenFieldsByDoc,
+    });
     handleFirestoreError(
       error,
-      OperationType.CREATE,
-      `projects/${project.projectId}/rounds/${round.roundId}/options/${optionId}`
+      OperationType.WRITE,
+      `projects/${project.projectId}/rounds/${round.roundId} (tx:${txPhase} option=${optionId}, round, project=${diagWrittenFieldsByDoc.project ? 'updated' : 'skipped'})`
     );
   }
 }

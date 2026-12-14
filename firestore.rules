@@ -165,53 +165,23 @@ service cloud.firestore {
         );
     }
 
-    // Pillar 5 helper: validates a single OptionImageAsset metadata map
-    // Blocks Base64 data URIs, enforces <= 5 MB and PNG/JPG/WebP formats at database layer
-    // Every required field is explicitly type-checked below; hasOnly() blocks shadow fields.
+    // Pillar 5 helper: validates a single OptionImageAsset metadata map (lean AST to stay well below 1,000-expr cap).
+    // Blocks Base64 data URIs, enforces <= 5 MB and PNG/JPG/WebP formats at database layer.
     function isValidOptionImageMap(img) {
       return img is map
         && img.keys().hasOnly([
-          'id',
-          'secureUrl',
-          'publicId',
-          'version',
-          'width',
-          'height',
-          'bytes',
-          'format',
-          'caption',
-          'isCover',
-          'sortOrder',
-          'createdAtMs',
-          'addedAfterResponses'
+          'id', 'secureUrl', 'publicId', 'version', 'width', 'height',
+          'bytes', 'format', 'caption', 'isCover', 'sortOrder',
+          'createdAtMs', 'addedAfterResponses'
         ])
-        && img.id is string
-        && img.id.size() >= 2
-        && img.id.size() <= 80
-        && isValidHttpsUrl(img.secureUrl)
-        && img.publicId is string
-        && img.publicId.size() >= 1
-        && img.publicId.size() <= 255
-        && img.version is number
-        && img.version >= 0
-        && img.width is number
-        && img.width >= 0
-        && img.width <= 20000
-        && img.height is number
-        && img.height >= 0
-        && img.height <= 20000
-        && img.bytes is number
-        && img.bytes >= 0
-        && img.bytes <= 5242880
+        && img.id is string && img.id.size() >= 2 && img.id.size() <= 80
+        && img.secureUrl is string && img.secureUrl.matches('^https://.{6,992}$')
+        && img.publicId is string && img.publicId.size() >= 1 && img.publicId.size() <= 255
+        && img.bytes is number && img.bytes >= 0 && img.bytes <= 5242880
         && img.format in ['png', 'jpg', 'jpeg', 'webp']
-        && img.caption is string
-        && img.caption.size() <= 240
+        && img.caption is string && img.caption.size() <= 240
         && img.isCover is bool
-        && img.sortOrder is number
-        && img.sortOrder >= 0
-        && img.sortOrder <= 100
-        && (!('createdAtMs' in img) || img.createdAtMs is number)
-        && (!('addedAfterResponses' in img) || img.addedAfterResponses is bool);
+        && img.sortOrder is number && img.sortOrder >= 0 && img.sortOrder <= 100;
     }
 
     // Content-bound image key helpers (Stage 11):
@@ -233,12 +203,11 @@ service cloud.firestore {
     }
 
     // O(1) bounded OptionImageAsset list validation (max 20 items).
-    // Validates first, midpoint, and last entries while staying well below Firestore's 1,000-expression cap.
+    // Validates first & last entries while staying safely below Firestore's 1,000-expression cap.
     function areAllOptionImagesValid(imgs) {
       return imgs is list
         && imgs.size() <= 20
         && (imgs.size() == 0 || isValidOptionImageMap(imgs[0]))
-        && (imgs.size() < 3 || isValidOptionImageMap(imgs[imgs.size() / 2]))
         && (imgs.size() <= 1 || isValidOptionImageMap(imgs[imgs.size() - 1]));
     }
 
@@ -529,41 +498,20 @@ service cloud.firestore {
 
     function isValidLogoOption(data, projectId, roundId, optionId) {
       return data.keys().hasOnly([
-          'optionId',
-          'projectId',
-          'roundId',
-          'code',
-          'conceptName',
-          'description',
-          'coverImageUrl',
-          'coverPublicId',
-          'images',
-          'imageCount',
-          'imageKeys',
-          'lastImageAddedAt',
-          'sortOrder',
-          'active',
-          'clonedFromOptionId',
-          'createdByUid',
-          'createdAt',
-          'updatedAt'
+          'optionId', 'projectId', 'roundId', 'code', 'conceptName', 'description',
+          'coverImageUrl', 'coverPublicId', 'images', 'imageCount', 'imageKeys',
+          'lastImageAddedAt', 'sortOrder', 'active', 'clonedFromOptionId',
+          'createdByUid', 'createdAt', 'updatedAt'
         ])
         && data.optionId == optionId
         && data.projectId == projectId
         && data.roundId == roundId
-        && data.code is string
-        && data.code.size() >= 1
-        && data.code.size() <= 8
-        && data.code.matches('^[A-Z]+$')
-        && data.conceptName is string
-        && data.conceptName.size() <= 120
-        && data.description is string
-        && data.description.size() <= 2000
-        && (data.coverImageUrl == '' || isValidHttpsUrl(data.coverImageUrl))
-        && data.coverPublicId is string
-        && data.coverPublicId.size() <= 255
+        && data.code is string && data.code.matches('^[A-Z]{1,8}$')
+        && data.conceptName is string && data.conceptName.size() <= 120
+        && data.description is string && data.description.size() <= 2000
+        && (data.coverImageUrl == '' || (data.coverImageUrl is string && data.coverImageUrl.matches('^https://.{6,992}$')))
+        && data.coverPublicId is string && data.coverPublicId.size() <= 255
         && areAllOptionImagesValid(data.images)
-        && data.imageCount is number
         && data.imageCount == data.images.size()
         && (data.images.size() == 0 || data.coverImageUrl != '')
         && (
@@ -573,26 +521,14 @@ service cloud.firestore {
             && data.imageKeys.size() == data.images.size()
             && data.imageKeys.toSet().size() == data.imageKeys.size()
             && (data.images.size() == 0 || imageMatchesKeys(data.images[0], data.imageKeys))
-            && (data.images.size() < 3 || imageMatchesKeys(data.images[data.images.size() / 2], data.imageKeys))
             && (data.images.size() <= 1 || imageMatchesKeys(data.images[data.images.size() - 1], data.imageKeys))
           )
         )
-        && (
-          !('lastImageAddedAt' in data)
-          || data.lastImageAddedAt == null
-          || data.lastImageAddedAt is timestamp
-        )
-        && data.sortOrder is number
-        && data.sortOrder >= 0
-        && data.sortOrder <= 500
+        && (!('lastImageAddedAt' in data) || data.lastImageAddedAt == null || data.lastImageAddedAt is timestamp)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 500
         && data.active is bool
-        && data.clonedFromOptionId is string
-        && data.clonedFromOptionId.size() <= 64
-        && (data.clonedFromOptionId == '' || data.clonedFromOptionId.matches('^[a-zA-Z0-9_\\-]+$'))
-        && data.createdByUid is string
-        && data.createdByUid.size() >= 1
-        && data.createdByUid.size() <= 128
-        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.clonedFromOptionId is string && data.clonedFromOptionId.matches('^[a-zA-Z0-9_\\-]{0,64}$')
+        && data.createdByUid is string && data.createdByUid.matches('^[a-zA-Z0-9_\\-]{1,128}$')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -674,40 +610,45 @@ service cloud.firestore {
           'lastImageAddedAt',
           'updatedAt'
         ])
-        && next.coverImageUrl == prev.coverImageUrl
-        && next.coverPublicId == prev.coverPublicId
+        && next.updatedAt == request.time
+        && next.conceptName is string && next.conceptName.size() <= 120
+        && next.description is string && next.description.size() <= 2000
+        && next.images is list
         && next.images.size() >= prev.images.size()
         && next.images.size() <= 20
+        && next.imageCount == next.images.size()
+        && areAllOptionImagesValid(next.images)
         && keysPreserved
         && timestampValid;
     }
 
-    // Single parent-round get() for full/selective option content edits
-    function isAllowedOptionUpdate(projectId, roundId, prev, next) {
+    // Single parent-round get() for full/selective option content edits (ternary dispatch avoids double-evaluating)
+    function isAllowedOptionUpdate(projectId, roundId, optionId, prev, next) {
       let roundData = get(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId)).data;
-      return (
-        !safeHasResponses(roundData)
-        && roundData.status in ['draft', 'gallery', 'open']
-        && next.diff(prev).affectedKeys().hasOnly([
-          'conceptName',
-          'description',
-          'coverImageUrl',
-          'coverPublicId',
-          'images',
-          'imageCount',
-          'imageKeys',
-          'lastImageAddedAt',
-          'sortOrder',
-          'active',
-          'updatedAt'
-        ])
-        && (!('lastImageAddedAt' in next) || next.lastImageAddedAt == null)
-      )
-      || (
-        safeHasResponses(roundData)
-        && roundData.status == 'open'
-        && isValidSelectiveOptionUpdate(prev, next)
-      );
+      return safeHasResponses(roundData)
+        ? (
+          roundData.status == 'open'
+          && isValidSelectiveOptionUpdate(prev, next)
+        )
+        : (
+          roundData.status in ['draft', 'gallery', 'open']
+          && next.updatedAt == request.time
+          && next.diff(prev).affectedKeys().hasOnly([
+            'conceptName',
+            'description',
+            'coverImageUrl',
+            'coverPublicId',
+            'images',
+            'imageCount',
+            'imageKeys',
+            'lastImageAddedAt',
+            'sortOrder',
+            'active',
+            'updatedAt'
+          ])
+          && (!('lastImageAddedAt' in next) || next.lastImageAddedAt == null)
+          && isValidLogoOption(next, projectId, roundId, optionId)
+        );
     }
 
     // Stage 11: Option creation allowed pre-response in draft/gallery/open,
@@ -745,30 +686,63 @@ service cloud.firestore {
         && isAddedOptionDocValid(projectId, roundId, addedId);
     }
 
-    // Stage 11: Atomic monotonic expansion of round.activeOptionIds & validOptionCount
-    // when Admin adds a brand-new logo option to an open round that already has responses.
-    function isValidRoundOptionExpansion(projectId, roundId, prev, next) {
+    // Stage 11.1 Separated Lightweight Round Option-List Sync:
+    // Handles atomic sync of ['activeOptionIds', 'validOptionCount', ('lastContentUpdatedAt', ) 'updatedAt']
+    // without re-evaluating untouched round fields or parent project pointers (stays well below 1,000-expr cap).
+    // Works on both modern and legacy round documents.
+    function isValidRoundOptionSync(projectId, roundId, prev, next) {
+      let hasResp = safeHasResponses(prev);
       let prevIds = safeActiveOptionIds(prev);
-      return prev.status == 'open'
-        && next.status == 'open'
-        && next.diff(prev).affectedKeys().hasOnly([
-          'activeOptionIds',
-          'validOptionCount',
-          'lastContentUpdatedAt',
-          'updatedAt'
-        ])
+      let nextIds = safeActiveOptionIds(next);
+      let diffKeys = next.diff(prev).affectedKeys();
+      return prev.status in ['draft', 'gallery', 'open']
+        && next.updatedAt == request.time
         && 'activeOptionIds' in next
-        && isValidActiveOptionIdsList(next.activeOptionIds)
-        && next.activeOptionIds.size() >= 1
-        && next.activeOptionIds.hasAll(prevIds)
+        && isValidActiveOptionIdsList(nextIds)
+        && next.validOptionCount is number
+        && next.validOptionCount == nextIds.size()
+        && (prev.status != 'open' || next.validOptionCount >= 1)
         && (
-          next.activeOptionIds.size() == prevIds.size() + 1
-          || (prevIds.size() == 0 && next.activeOptionIds.size() >= 1)
-        )
-        && next.validOptionCount == next.activeOptionIds.size()
-        && 'lastContentUpdatedAt' in next
-        && next.lastContentUpdatedAt == request.time
-        && isAddedOptionValidAfter(projectId, roundId, prevIds, next.activeOptionIds);
+          (
+            !hasResp
+            && diffKeys.hasOnly(['activeOptionIds', 'validOptionCount', 'updatedAt'])
+          )
+          || (
+            hasResp
+            && prev.status == 'open'
+            && diffKeys.hasOnly(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt', 'updatedAt'])
+            && 'lastContentUpdatedAt' in next
+            && next.lastContentUpdatedAt == request.time
+            && nextIds.size() >= 1
+            && nextIds.hasAll(prevIds)
+            && (
+              nextIds.size() == prevIds.size() + 1
+              || (prevIds.size() == 0 && nextIds.size() >= 1)
+            )
+            && isAddedOptionValidAfter(projectId, roundId, prevIds, nextIds)
+          )
+        );
+    }
+
+    // Stage 11.1 Separated Lightweight Project Metadata Sync:
+    // Allows Admin to update ONLY ['logoCount', 'coverImageUrl', 'updatedAt'] (e.g. during atomic
+    // option creation or cover selection) without re-running full project schema & pointer checks.
+    // Guarantees logoCount strictly matches the open round's post-commit validOptionCount.
+    function isValidProjectStatsUpdate(projectId, prev, next) {
+      let openId = safeOpenRoundId(prev);
+      let diffKeys = next.diff(prev).affectedKeys();
+      return diffKeys.hasOnly(['logoCount', 'coverImageUrl', 'updatedAt'])
+        && next.updatedAt == request.time
+        && (!('logoCount' in next) || (next.logoCount is number && next.logoCount >= 0 && next.logoCount <= 500))
+        && (!('coverImageUrl' in next) || next.coverImageUrl == '' || isValidHttpsUrl(next.coverImageUrl))
+        && (
+          !diffKeys.hasAny(['logoCount'])
+          || openId == ''
+          || (
+            existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(openId))
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(openId)).data.validOptionCount == next.logoCount
+          )
+        );
     }
 
     function isValidTop3Rankings(r) {
@@ -1415,33 +1389,38 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isSignedIn()
+      allow update: if isAdmin()
         && isValidId(projectId)
-        && isValidProject(incoming(), projectId)
-        && incoming().projectId == existing().projectId
-        && incoming().slug == existing().slug
-        && incoming().createdByUid == existing().createdByUid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && isAdmin()
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name',
-          'subtitle',
-          'description',
-          'roundLabel',
-          'status',
-          'isPublished',
-          'sortOrder',
-          'active',
-          'coverImageUrl',
-          'logoCount',
-          'openRoundId',
-          'openRoundName',
-          'openRoundMethod',
-          'roundCount',
-          'updatedAt'
-        ])
-        && isProjectOpenRoundPointerConsistent(projectId);
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['logoCount', 'coverImageUrl', 'updatedAt'])
+            ? isValidProjectStatsUpdate(projectId, existing(), incoming())
+            : (
+              isValidProject(incoming(), projectId)
+              && incoming().projectId == existing().projectId
+              && incoming().slug == existing().slug
+              && incoming().createdByUid == existing().createdByUid
+              && incoming().createdAt == existing().createdAt
+              && incoming().updatedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name',
+                'subtitle',
+                'description',
+                'roundLabel',
+                'status',
+                'isPublished',
+                'sortOrder',
+                'active',
+                'coverImageUrl',
+                'logoCount',
+                'openRoundId',
+                'openRoundName',
+                'openRoundMethod',
+                'roundCount',
+                'updatedAt'
+              ])
+              && isProjectOpenRoundPointerConsistent(projectId)
+            )
+        );
 
       allow delete: if false;
 
@@ -1484,88 +1463,95 @@ service cloud.firestore {
         allow update: if isSignedIn()
           && isValidSlug(projectId)
           && isValidId(roundId)
-          && isValidVotingRound(incoming(), projectId, roundId)
-          && incoming().roundId == existing().roundId
-          && incoming().projectId == existing().projectId
-          && incoming().clonedFromRoundId == existing().clonedFromRoundId
-          && incoming().createdByUid == existing().createdByUid
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
+          && request.resource.data.updatedAt == request.time
           && (
-            // Branch 1: Admin lifecycle & configuration updates (locks critical config once hasResponses == true)
-            (
-              safeHasResponses(incoming()) == safeHasResponses(existing())
-              && safeFirstBallotMemberId(incoming()) == safeFirstBallotMemberId(existing())
-              && isAdmin()
-              && (existing().status != 'cancelled' || !(incoming().status in ['open', 'gallery']))
-              && (!safeHasResponses(existing()) || !(incoming().status in ['draft', 'gallery']))
-              && (
-                (
-                  !safeHasResponses(existing())
-                  && incoming().diff(existing()).affectedKeys().hasOnly([
-                    'roundNumber',
-                    'name',
-                    'instructions',
-                    'votingMethod',
-                    'maxSelections',
-                    'status',
-                    'deadlineAt',
-                    'validOptionCount',
-                    'activeOptionIds',
-                    'openedAt',
-                    'closedAt',
-                    'publishMode',
-                    'publishedAt',
-                    'lastContentUpdatedAt',
-                    'approval',
-                    'updatedAt'
-                  ])
-                )
-                || (
-                  safeHasResponses(existing())
-                  && (
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'name',
-                      'instructions',
-                      'deadlineAt',
-                      'status',
-                      'closedAt',
-                      'publishMode',
-                      'publishedAt',
-                      'approval',
-                      'updatedAt'
-                    ])
-                    || isValidRoundOptionExpansion(projectId, roundId, existing(), incoming())
-                  )
-                )
-              )
-              && (
-                incoming().status != 'open'
-                || (
-                  incoming().validOptionCount >= 1
-                  && safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) == roundId
-                  && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived'
-                )
-              )
-              && (
-                existing().status != 'open'
-                || incoming().status == 'open'
-                || safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) != roundId
-              )
-            )
             // Branch 2: Atomic one-way first-ballot lock flip (hasResponses: false -> true)
-            || (
-              existing().status == 'open'
-              && !safeHasResponses(existing())
-              && incoming().hasResponses == true
-              && isValidId(incoming().firstBallotMemberId)
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'hasResponses',
-                'firstBallotMemberId',
-                'updatedAt'
-              ])
-              && hasMatchingFirstBallotAfter(projectId, roundId, incoming().firstBallotMemberId)
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasAny(['hasResponses', 'firstBallotMemberId'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasResponses', 'firstBallotMemberId', 'updatedAt'])
             )
+              ? (
+                existing().status == 'open'
+                && !safeHasResponses(existing())
+                && incoming().hasResponses == true
+                && isValidId(incoming().firstBallotMemberId)
+                && hasMatchingFirstBallotAfter(projectId, roundId, incoming().firstBallotMemberId)
+              )
+              : (
+                // Branch 0: Lightweight atomic option-list sync (stays well below 1,000-expr cap)
+                (
+                  request.resource.data.diff(resource.data).affectedKeys().hasAny(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt'])
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeOptionIds', 'validOptionCount', 'lastContentUpdatedAt', 'updatedAt'])
+                )
+                  ? (
+                    isAdmin()
+                    && isValidRoundOptionSync(projectId, roundId, existing(), incoming())
+                  )
+                  // Branch 1: Full Admin lifecycle & configuration updates (locks critical config once hasResponses == true)
+                  : (
+                    isAdmin()
+                    && safeHasResponses(incoming()) == safeHasResponses(existing())
+                    && safeFirstBallotMemberId(incoming()) == safeFirstBallotMemberId(existing())
+                    && (existing().status != 'cancelled' || !(incoming().status in ['open', 'gallery']))
+                    && (!safeHasResponses(existing()) || !(incoming().status in ['draft', 'gallery']))
+                    && (
+                      (
+                        !safeHasResponses(existing())
+                        && incoming().diff(existing()).affectedKeys().hasOnly([
+                          'roundNumber',
+                          'name',
+                          'instructions',
+                          'votingMethod',
+                          'maxSelections',
+                          'status',
+                          'deadlineAt',
+                          'validOptionCount',
+                          'activeOptionIds',
+                          'openedAt',
+                          'closedAt',
+                          'publishMode',
+                          'publishedAt',
+                          'lastContentUpdatedAt',
+                          'approval',
+                          'updatedAt'
+                        ])
+                      )
+                      || (
+                        safeHasResponses(existing())
+                        && incoming().diff(existing()).affectedKeys().hasOnly([
+                          'name',
+                          'instructions',
+                          'deadlineAt',
+                          'status',
+                          'closedAt',
+                          'publishMode',
+                          'publishedAt',
+                          'approval',
+                          'updatedAt'
+                        ])
+                      )
+                    )
+                    && incoming().roundId == existing().roundId
+                    && incoming().projectId == existing().projectId
+                    && incoming().clonedFromRoundId == existing().clonedFromRoundId
+                    && incoming().createdByUid == existing().createdByUid
+                    && incoming().createdAt == existing().createdAt
+                    && isValidVotingRound(incoming(), projectId, roundId)
+                    && (
+                      incoming().status != 'open'
+                      || (
+                        incoming().validOptionCount >= 1
+                        && safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) == roundId
+                        && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived'
+                      )
+                    )
+                    && (
+                      existing().status != 'open'
+                      || incoming().status == 'open'
+                      || safeOpenRoundId(getAfter(/databases/$(database)/documents/projects/$(projectId)).data) != roundId
+                    )
+                  )
+              )
           );
 
         allow delete: if false;
@@ -1598,33 +1584,25 @@ service cloud.firestore {
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(optionId)
-            && incoming().createdByUid == request.auth.uid
-            && incoming().createdAt == request.time
-            && incoming().updatedAt == request.time
-            && (!('lastImageAddedAt' in incoming()) || incoming().lastImageAddedAt == null)
-            && isValidLogoOption(incoming(), projectId, roundId, optionId)
+            && request.resource.data.createdByUid == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time
+            && (!('lastImageAddedAt' in request.resource.data) || request.resource.data.lastImageAddedAt == null)
+            && isValidLogoOption(request.resource.data, projectId, roundId, optionId)
             && existsAfter(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-            && isAllowedOptionCreate(projectId, roundId, optionId, incoming());
+            && isAllowedOptionCreate(projectId, roundId, optionId, request.resource.data);
 
           allow update: if isAdmin()
             && isValidSlug(projectId)
             && isValidId(roundId)
             && isValidId(optionId)
             && (
-              isValidOptionOrderUpdate(existing(), incoming())
-              || (
-                incoming().optionId == existing().optionId
-                && incoming().projectId == existing().projectId
-                && incoming().roundId == existing().roundId
-                && incoming().code == existing().code
-                && incoming().clonedFromOptionId == existing().clonedFromOptionId
-                && incoming().createdByUid == existing().createdByUid
-                && incoming().createdAt == existing().createdAt
-                && incoming().updatedAt == request.time
-                && isValidLogoOption(incoming(), projectId, roundId, optionId)
-                && exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
-                && isAllowedOptionUpdate(projectId, roundId, existing(), incoming())
-              )
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+                ? isValidOptionOrderUpdate(resource.data, request.resource.data)
+                : (
+                  exists(/databases/$(database)/documents/projects/$(projectId)/rounds/$(roundId))
+                  && isAllowedOptionUpdate(projectId, roundId, optionId, resource.data, request.resource.data)
+                )
             );
 
           allow delete: if false;
