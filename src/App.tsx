@@ -71,7 +71,7 @@ function AdminWorkspace({
   }, []);
 
   return (
-    <div className="relative min-h-screen text-[#232924] flex">
+    <div className="relative min-h-screen text-[#232924] flex overflow-x-clip">
       <AtmosphericBackdrop />
       <AdminSidebar
         currentPage={route.page}
@@ -87,7 +87,7 @@ function AdminWorkspace({
           onNavigate={onNavigate}
         />
 
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+        <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {route.page === 'overview' && (
             <AdminOverviewPage
               projects={adminProjects}

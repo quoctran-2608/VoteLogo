@@ -43,8 +43,10 @@ export function AdminHeader({
           variant="secondary"
           size="sm"
           onClick={() => onNavigate({ area: 'member', page: 'projects' })}
+          className="whitespace-nowrap"
         >
-          Xem giao diện thành viên
+          <span className="hidden sm:inline">Xem giao diện thành viên</span>
+          <span className="sm:hidden">Trang thành viên</span>
         </Button>
       </div>
     </header>

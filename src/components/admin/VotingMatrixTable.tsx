@@ -651,19 +651,31 @@ export function VotingMatrixTable({
                             className="flex items-center justify-between gap-3 rounded-lg border border-[#E2DDD0] bg-[#FAF8F2] p-2.5"
                           >
                             <div className="flex items-center gap-3 min-w-0">
-                              <SpecimenImage
-                                src={
-                                  option.coverImageUrl
-                                    ? getOptimizedCloudinaryUrl(
-                                        option.coverImageUrl,
-                                        160
-                                      )
-                                    : ''
-                                }
-                                alt={`Phương án ${option.code}`}
-                                code={option.code}
-                                className="w-11 h-8 rounded object-contain bg-white border border-[#E2DDD0] shrink-0"
-                              />
+                              <div className="w-14 h-14 rounded-lg overflow-hidden border border-[#E2DDD0] bg-white shrink-0">
+                                <SpecimenImage
+                                  src={
+                                    option.coverImageUrl ||
+                                    option.images?.find((i) => i.isCover)
+                                      ?.secureUrl ||
+                                    option.images?.[0]?.secureUrl
+                                      ? getOptimizedCloudinaryUrl(
+                                          option.coverImageUrl ||
+                                            option.images?.find((i) => i.isCover)
+                                              ?.secureUrl ||
+                                            option.images?.[0]?.secureUrl ||
+                                            '',
+                                          240,
+                                          'eco'
+                                        )
+                                      : ''
+                                  }
+                                  alt={`Phương án ${option.code}`}
+                                  code={option.code}
+                                  aspectClassName="aspect-square"
+                                  surfaceClassName="bg-white"
+                                  compact
+                                />
+                              </div>
                               <div className="min-w-0">
                                 <div className="font-semibold text-[#232924] text-xs sm:text-sm">
                                   Phương án {option.code}

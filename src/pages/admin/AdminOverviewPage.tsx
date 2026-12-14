@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   ArrowRight,
-  Clock,
-  Eye,
   FolderKanban,
-  MessageSquare,
+  Info,
   Search,
   Star,
   Users,
   X,
 } from 'lucide-react';
+import {
+  formatConciseRoundLabel,
+  LiveActivityFeedItemCard,
+} from '../../components/admin/LiveActivityFeedItemCard';
 import { LiveConnectionNotice } from '../../components/admin/LiveConnectionNotice';
+import { FullScreenImageViewer } from '../../components/member/FullScreenImageViewer';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -22,9 +24,11 @@ import {
   useAdminLiveVoting,
   type LiveRoundTarget,
 } from '../../hooks/useAdminLiveVoting';
+import { getCloudinaryThumbnailUrl } from '../../services/cloudinaryService';
 import { fetchProjectRoundsForAdmin } from '../../services/firestoreService';
 import type {
   AppRoute,
+  LogoOptionRecord,
   MemberRecord,
   ProjectRecord,
   VotingRoundRecord,
@@ -34,7 +38,6 @@ import {
   computeLiveDashboardKpis,
   filterLiveActivityFeed,
   formatExactTimeVi,
-  formatRelativeTimeVi,
   LIVE_FEED_HONESTY_NOTICE,
   SUBMITTED_AT_RELIABILITY_NOTICE,
   type LiveActivityFeedItem,
@@ -61,6 +64,12 @@ const STATUS_LABELS: Record<ProjectRecord['status'], string> = {
 };
 
 const FEED_PAGE_SIZE = 20;
+
+interface ViewerPreviewState {
+  option: LogoOptionRecord;
+  options: LogoOptionRecord[];
+  initialImageIndex: number;
+}
 
 export function AdminOverviewPage({
   projects,
@@ -94,6 +103,9 @@ export function AdminOverviewPage({
   const [roundsError, setRoundsError] = useState<string | null>(null);
   const roundsEpochRef = useRef(0);
 
+  // Collapsible technical notes drawer (transparent without cluttering main canvas)
+  const [showDataNotes, setShowDataNotes] = useState(false);
+
   // Activity feed search & filters
   const [searchQuery, setSearchQuery] = useState('');
   const [feedProjectFilter, setFeedProjectFilter] = useState<string>('all');
@@ -104,6 +116,11 @@ export function AdminOverviewPage({
   const [visibleFeedCount, setVisibleFeedCount] = useState(FEED_PAGE_SIZE);
   const [selectedBallotDetail, setSelectedBallotDetail] =
     useState<LiveActivityFeedItem | null>(null);
+
+  // FullScreenImageViewer state (reuses already-loaded LogoOptionRecords, 0 extra reads)
+  const [viewerState, setViewerState] = useState<ViewerPreviewState | null>(
+    null
+  );
 
   // Gentle 30-second clock tick so "Vừa xong" / "X phút trước" updates naturally
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -196,7 +213,13 @@ export function AdminOverviewPage({
         mode: isLive ? 'live' : 'snapshot',
       },
     ];
-  }, [scopeProjectId, scopeRoundId, projectsWithOpenRound, projects, projectRounds]);
+  }, [
+    scopeProjectId,
+    scopeRoundId,
+    projectsWithOpenRound,
+    projects,
+    projectRounds,
+  ]);
 
   const liveVoting = useAdminLiveVoting({
     targets: liveTargets,
@@ -218,6 +241,67 @@ export function AdminOverviewPage({
   // Unified recent voting activity feed
   const allFeedItems = useMemo(
     () => buildLiveActivityFeedItems(liveVoting.sources),
+    [liveVoting.sources]
+  );
+
+  // Open existing FullScreenImageViewer directly from already-loaded options (zero extra reads)
+  const handleOpenOptionViewer = useCallback(
+    (projectId: string, roundId: string, optionId: string) => {
+      const source = liveVoting.sources.find(
+        (src) =>
+          src.project.projectId === projectId &&
+          src.analytics.round.roundId === roundId
+      );
+      if (!source) return;
+
+      const roundOptions = source.analytics.optionsByFixedOrder
+        .map((entry) => entry.option)
+        .filter((opt) => opt.images.length > 0 || Boolean(opt.coverImageUrl));
+
+      const target = roundOptions.find((opt) => opt.optionId === optionId);
+      if (!target) return;
+
+      // Ensure legacy options with only coverImageUrl still open cleanly in FullScreenImageViewer
+      const normalizeForViewer = (opt: LogoOptionRecord): LogoOptionRecord => {
+        if (opt.images.length > 0) return opt;
+        if (!opt.coverImageUrl) return opt;
+        return {
+          ...opt,
+          images: [
+            {
+              id: `${opt.optionId}-cover`,
+              secureUrl: opt.coverImageUrl,
+              publicId: opt.coverPublicId || '',
+              version: 0,
+              width: 0,
+              height: 0,
+              bytes: 0,
+              format: 'webp',
+              caption: '',
+              isCover: true,
+              sortOrder: 0,
+            },
+          ],
+        };
+      };
+
+      const normalizedList = roundOptions.map(normalizeForViewer);
+      const normalizedTarget =
+        normalizedList.find((opt) => opt.optionId === optionId) ??
+        normalizeForViewer(target);
+      if (normalizedTarget.images.length === 0) return;
+
+      const coverIdx = Math.max(
+        0,
+        normalizedTarget.images.findIndex((img) => img.isCover)
+      );
+
+      setViewerState({
+        option: normalizedTarget,
+        options: normalizedList,
+        initialImageIndex: coverIdx,
+      });
+    },
     [liveVoting.sources]
   );
 
@@ -287,31 +371,51 @@ export function AdminOverviewPage({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-7 min-w-0">
       {/* ====================================================================
-       * 1. LIVE VOTING DASHBOARD — DIỄN BIẾN BÌNH CHỌN (Ưu tiên phía trên)
+       * A. HEADER TỔNG QUAN (Gọn, rõ trạng thái live, chọn phạm vi theo dõi)
        * ================================================================== */}
-      <Card padding="lg" className="space-y-5">
-        {/* Header & Scope Selector */}
+      <section className="space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#2E6B55]" />
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2E6B55]">
-                Diễn biến bình chọn
-              </p>
-            </div>
-            <h2 className="font-serif text-2xl font-semibold text-[#232924]">
-              Theo dõi tiến độ & hoạt động mới nhất
-            </h2>
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-xl sm:text-2xl font-semibold text-[#232924]">
+              Tổng quan bình chọn
+            </h1>
+            <LiveConnectionNotice
+              connectionState={liveVoting.connectionState}
+              lastSyncedAtMs={liveVoting.lastSyncedAtMs}
+              error={roundsError ?? liveVoting.error}
+              truncationWarnings={liveVoting.truncationWarnings}
+              refreshing={liveVoting.refreshing}
+              nowMs={nowMs}
+              onRefresh={liveVoting.refreshNow}
+              onRetry={liveVoting.retryConnection}
+              compact
+              extraAction={
+                <button
+                  type="button"
+                  onClick={() => setShowDataNotes((v) => !v)}
+                  aria-expanded={showDataNotes}
+                  aria-label="Xem lưu ý về cách thống kê số liệu"
+                  className={`inline-flex items-center gap-1 min-h-[34px] px-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    showDataNotes
+                      ? 'bg-[#EAF3EE] text-[#2E6B55]'
+                      : 'text-[#6E756B] hover:text-[#232924] hover:bg-[#EFECE3]'
+                  }`}
+                >
+                  <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Lưu ý số liệu</span>
+                </button>
+              }
+            />
           </div>
 
-          {/* Scope controls */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-            <div className="min-w-[220px]">
+          {/* Scope selector */}
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap lg:flex-nowrap items-end gap-2.5 w-full lg:w-auto shrink-0">
+            <div className="min-w-0 sm:w-[250px]">
               <label
                 htmlFor="live-scope-project"
-                className="block text-[11px] font-medium uppercase tracking-wider text-[#6E756B] mb-1"
+                className="block text-xs font-medium text-[#5F665D] mb-1"
               >
                 Phạm vi theo dõi
               </label>
@@ -319,10 +423,10 @@ export function AdminOverviewPage({
                 id="live-scope-project"
                 value={scopeProjectId}
                 onChange={(e) => setScopeProjectId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
+                className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
               >
                 <option value="all_open">
-                  Tất cả dự án có vòng đang mở ({projectsWithOpenRound.length})
+                  Tất cả dự án đang mở ({projectsWithOpenRound.length})
                 </option>
                 {nonArchivedProjects.map((project) => (
                   <option key={project.projectId} value={project.projectId}>
@@ -334,10 +438,10 @@ export function AdminOverviewPage({
             </div>
 
             {scopeProjectId !== 'all_open' && (
-              <div className="min-w-[210px]">
+              <div className="min-w-0 sm:w-[220px]">
                 <label
                   htmlFor="live-scope-round"
-                  className="block text-[11px] font-medium uppercase tracking-wider text-[#6E756B] mb-1"
+                  className="block text-xs font-medium text-[#5F665D] mb-1"
                 >
                   Vòng bình chọn
                 </label>
@@ -346,7 +450,7 @@ export function AdminOverviewPage({
                   value={scopeRoundId}
                   onChange={(e) => setScopeRoundId(e.target.value)}
                   disabled={roundsLoading || projectRounds.length === 0}
-                  className="w-full px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55] disabled:bg-[#F7F5EE] disabled:text-[#7A8177]"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55] disabled:bg-[#F7F5EE] disabled:text-[#7A8177]"
                 >
                   {roundsLoading ? (
                     <option value="">Đang tải vòng...</option>
@@ -355,8 +459,8 @@ export function AdminOverviewPage({
                   ) : (
                     projectRounds.map((round) => (
                       <option key={round.roundId} value={round.roundId}>
-                        Vòng #{round.roundNumber} — {round.name} (
-                        {ROUND_STATUS_LABELS[round.status]})
+                        {formatConciseRoundLabel(round.roundNumber, round.name)}{' '}
+                        ({ROUND_STATUS_LABELS[round.status]})
                       </option>
                     ))
                   )}
@@ -366,185 +470,303 @@ export function AdminOverviewPage({
           </div>
         </div>
 
-        {/* Connection status & refresh controls */}
-        <LiveConnectionNotice
-          connectionState={liveVoting.connectionState}
-          lastSyncedAtMs={liveVoting.lastSyncedAtMs}
-          error={roundsError ?? liveVoting.error}
-          truncationWarnings={liveVoting.truncationWarnings}
-          refreshing={liveVoting.refreshing}
-          nowMs={nowMs}
-          onRefresh={liveVoting.refreshNow}
-          onRetry={liveVoting.retryConnection}
-        />
-
-        {/* Empty scope state */}
-        {liveTargets.length === 0 && !roundsLoading ? (
-          <div className="py-6 text-center space-y-2">
-            <p className="text-sm font-medium text-[#232924]">
-              {scopeProjectId === 'all_open'
-                ? 'Hiện chưa có dự án nào đang mở vòng bình chọn.'
-                : 'Dự án này hiện chưa có vòng bình chọn nào.'}
+        {/* Collapsible transparent explanation (replaces verbose always-visible footnotes) */}
+        {showDataNotes && (
+          <div className="rounded-xl border border-[#E2DDD0] bg-[#FAF8F2] px-4 py-3 text-xs text-[#5F665D] space-y-1.5 leading-relaxed">
+            <p>
+              <strong className="text-[#232924]">Hoạt động mới nhất:</strong>{' '}
+              {LIVE_FEED_HONESTY_NOTICE}
             </p>
-            <p className="text-xs text-[#6E756B]">
-              Bạn có thể chọn một dự án cụ thể ở bộ lọc phía trên để xem lại các
-              vòng đã đóng hoặc mở vòng mới trong mục Quản lý dự án.
+            <p>
+              <strong className="text-[#232924]">Dấu thời gian phiếu:</strong>{' '}
+              {SUBMITTED_AT_RELIABILITY_NOTICE}
             </p>
+            {kpis.isMultiRoundAggregated && (
+              <p>
+                <strong className="text-[#232924]">
+                  Chế độ nhiều vòng mở:
+                </strong>{' '}
+                Số liệu thành viên (đã tham gia, chưa tham gia, tỷ lệ) đếm theo{' '}
+                <strong>thành viên duy nhất</strong> tham gia ít nhất một vòng;
+                số liệu phiếu hôm nay và tổng phiếu tính theo{' '}
+                <strong>từng phiếu của từng vòng</strong>.
+              </p>
+            )}
           </div>
-        ) : liveVoting.loadingInitial && liveVoting.sources.length === 0 ? (
+        )}
+      </section>
+
+      {/* Empty / Loading states for main live dashboard */}
+      {liveTargets.length === 0 && !roundsLoading ? (
+        <Card padding="lg" className="text-center space-y-2">
+          <p className="text-sm font-semibold text-[#232924]">
+            {scopeProjectId === 'all_open'
+              ? 'Hiện chưa có dự án nào đang mở vòng bình chọn.'
+              : 'Dự án này hiện chưa có vòng bình chọn nào.'}
+          </p>
+          <p className="text-xs text-[#6E756B]">
+            Chọn một dự án cụ thể ở bộ lọc phía trên để xem vòng đã đóng, hoặc
+            mở vòng mới trong mục Dự án.
+          </p>
+        </Card>
+      ) : liveVoting.loadingInitial && liveVoting.sources.length === 0 ? (
+        <Card padding="lg">
           <LoadingSpinner label="Đang tải diễn biến bình chọn..." />
-        ) : (
-          <div className="space-y-6">
-            {/* KPI Summary Row — strict computeRoundAnalytics() numbers */}
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-                <div className="rounded-lg border border-[#EAE6D9] bg-[#FAF8F2] p-3">
-                  <p className="text-[11px] text-[#6E756B]">
-                    Thành viên đủ ĐK
-                  </p>
-                  <p className="mt-1 text-xl font-semibold text-[#232924] tabular-nums">
-                    {kpis.eligibleActiveMembers}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-[#D4E6DD] bg-[#F4FAF6] p-3">
-                  <p className="text-[11px] text-[#2E6B55] font-medium">
-                    Đã tham gia
-                  </p>
-                  <p className="mt-1 text-xl font-semibold text-[#2E6B55] tabular-nums">
+        </Card>
+      ) : (
+        <>
+          {/* ================================================================
+           * B. KPI CHÍNH + CHỈ SỐ PHỤ GỌN NHẸ
+           * ============================================================== */}
+          <section aria-label="Chỉ số tổng quan" className="space-y-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {/* KPI 1: Participated / Eligible */}
+              <Card padding="md" className="flex flex-col justify-between">
+                <p className="text-xs font-medium text-[#5F665D]">
+                  Đã tham gia
+                </p>
+                <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-2xl sm:text-[26px] font-semibold text-[#2E6B55] leading-none">
                     {kpis.participatedCount}
-                    <span className="ml-1.5 text-xs font-medium text-[#4D6C5E]">
-                      {formatPercentVi(kpis.participationRatePercent)}
-                    </span>
-                  </p>
+                  </span>
+                  <span className="text-sm font-medium text-[#7A8177]">
+                    / {kpis.eligibleActiveMembers}
+                  </span>
                 </div>
+                <p className="mt-1.5 text-[11px] text-[#6E756B]">
+                  {kpis.isMultiRoundAggregated
+                    ? 'Thành viên duy nhất'
+                    : 'Thành viên đủ điều kiện'}
+                </p>
+              </Card>
 
-                <div className="rounded-lg border border-[#EAE6D9] bg-white p-3">
-                  <p className="text-[11px] text-[#6E756B]">Đã chọn logo</p>
-                  <p className="mt-1 text-xl font-semibold text-[#232924] tabular-nums">
-                    {kpis.votedCount}
-                  </p>
+              {/* KPI 2: Participation Rate */}
+              <Card padding="md" className="flex flex-col justify-between">
+                <p className="text-xs font-medium text-[#5F665D]">
+                  Tỷ lệ tham gia
+                </p>
+                <p className="mt-2 text-2xl sm:text-[26px] font-semibold text-[#232924] leading-none tabular-nums">
+                  {formatPercentVi(kpis.participationRatePercent)}
+                </p>
+                <div className="mt-2 space-y-1">
+                  <div
+                    className="h-1.5 w-full rounded-full bg-[#ECE7DA] overflow-hidden"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-full rounded-full bg-[#2E6B55] transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, kpis.participationRatePercent))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
+              </Card>
 
-                <div className="rounded-lg border border-[#EAE6D9] bg-white p-3">
-                  <p className="text-[11px] text-[#6E756B]">Chưa tham gia</p>
-                  <p className="mt-1 text-xl font-semibold text-[#232924] tabular-nums">
-                    {kpis.notParticipatedCount}
-                  </p>
-                </div>
+              {/* KPI 3: Not Participated */}
+              <Card padding="md" className="flex flex-col justify-between">
+                <p className="text-xs font-medium text-[#5F665D]">
+                  Chưa tham gia
+                </p>
+                <p className="mt-2 text-2xl sm:text-[26px] font-semibold text-[#232924] leading-none tabular-nums">
+                  {kpis.notParticipatedCount}
+                </p>
+                <p className="mt-1.5 text-[11px] text-[#6E756B]">
+                  Trên {kpis.eligibleActiveMembers} thành viên hiển thị
+                </p>
+              </Card>
 
-                <div className="rounded-lg border border-[#EAE6D9] bg-white p-3">
-                  <p className="text-[11px] text-[#6E756B]">Chỉ góp ý</p>
-                  <p className="mt-1 text-xl font-semibold text-[#232924] tabular-nums">
-                    {kpis.commentOnlyCount}
-                  </p>
-                </div>
+              {/* KPI 4: Updated Today Ballots */}
+              <Card padding="md" className="flex flex-col justify-between">
+                <p className="text-xs font-medium text-[#7D5212]">
+                  Phiếu cập nhật hôm nay
+                </p>
+                <p className="mt-2 text-2xl sm:text-[26px] font-semibold text-[#7D5212] leading-none tabular-nums">
+                  {kpis.updatedTodayBallotCount}
+                </p>
+                <p className="mt-1.5 text-[11px] text-[#6E756B] tabular-nums">
+                  {kpis.isMultiRoundAggregated
+                    ? `Trong ${kpis.totalBallotsCount} phiếu (${kpis.openRoundCount} vòng)`
+                    : 'Theo lần lưu gần nhất'}
+                </p>
+              </Card>
+            </div>
 
-                <div className="rounded-lg border border-[#EAE6D9] bg-white p-3">
-                  <p className="text-[11px] text-[#6E756B]">
-                    Chưa có PA phù hợp
-                  </p>
-                  <p className="mt-1 text-xl font-semibold text-[#232924] tabular-nums">
-                    {kpis.noneSuitableCount}
-                  </p>
-                </div>
+            {/* Compact secondary metrics strip (clean unboxed text, wraps without orphan dots) */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-[#5F665D] tabular-nums">
+              <span className="whitespace-nowrap">
+                Đã chọn logo:{' '}
+                <strong className="font-semibold text-[#232924]">
+                  {kpis.votedCount}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                Chỉ góp ý:{' '}
+                <strong className="font-semibold text-[#232924]">
+                  {kpis.commentOnlyCount}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                Chưa có PA phù hợp:{' '}
+                <strong className="font-semibold text-[#232924]">
+                  {kpis.noneSuitableCount}
+                </strong>
+              </span>
+              {kpis.isMultiRoundAggregated && (
+                <span className="whitespace-nowrap">
+                  Tổng phiếu các vòng mở:{' '}
+                  <strong className="font-semibold text-[#232924]">
+                    {kpis.totalBallotsCount} phiếu
+                  </strong>
+                </span>
+              )}
+            </div>
+          </section>
 
-                <div className="rounded-lg border border-[#E7DEC8] bg-[#FCF9F1] p-3">
-                  <p className="text-[11px] text-[#7D5212] font-medium">
-                    Cập nhật hôm nay
-                  </p>
-                  <p className="mt-1 text-xl font-semibold text-[#7D5212] tabular-nums">
-                    {kpis.updatedTodayBallotCount}
-                  </p>
-                </div>
+          {/* ================================================================
+           * C. TIẾN ĐỘ TỪNG DỰ ÁN / VÒNG ĐANG THEO DÕI
+           * ============================================================== */}
+          {kpis.perRoundSummaries.length > 0 && (
+            <section aria-label="Tiến độ từng dự án" className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-[#232924]">
+                  Tiến độ từng dự án
+                </h2>
+                {scopeProjectId !== 'all_open' &&
+                  projectsWithOpenRound.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setScopeProjectId('all_open')}
+                      className="text-xs font-medium text-[#2E6B55] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Xem tất cả vòng mở
+                    </button>
+                  )}
               </div>
 
-              {/* Per-round exact breakdown when monitoring multiple open rounds */}
-              {kpis.isMultiRoundAggregated &&
-                kpis.perRoundSummaries.length > 1 && (
-                  <div className="rounded-lg border border-[#EAE6D9] bg-[#FAF8F2] divide-y divide-[#EAE6D9]">
-                    {kpis.perRoundSummaries.map((r) => (
-                      <div
-                        key={`${r.projectId}__${r.roundId}`}
-                        className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <span className="font-semibold text-[#232924]">
+              <div
+                className={
+                  kpis.perRoundSummaries.length > 1
+                    ? 'grid grid-cols-1 md:grid-cols-2 gap-3'
+                    : 'grid grid-cols-1 gap-3'
+                }
+              >
+                {kpis.perRoundSummaries.map((r) => {
+                  const conciseRound = formatConciseRoundLabel(
+                    r.roundNumber,
+                    r.roundName
+                  );
+                  const isFocused =
+                    scopeProjectId === r.projectId &&
+                    scopeRoundId === r.roundId;
+
+                  return (
+                    <Card
+                      key={`${r.projectId}__${r.roundId}`}
+                      padding="md"
+                      className="space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-semibold text-[#232924] truncate">
                             {r.projectName}
-                          </span>
-                          <span className="mx-1.5 text-[#C6C1B5]">·</span>
-                          <span className="text-[#5F665D]">
-                            Vòng #{r.roundNumber} ({r.roundName})
-                          </span>
-                          <span className="mx-1.5 text-[#C6C1B5]">·</span>
-                          <span className="text-[#6E756B]">
-                            {VOTING_METHOD_META[r.votingMethod].shortLabel}
-                          </span>
+                          </p>
+                          <p className="text-xs text-[#5F665D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span>{conciseRound}</span>
+                            <span
+                              aria-hidden="true"
+                              className="text-[#C8C0AE]"
+                            >
+                              ·
+                            </span>
+                            <span className="text-[#6E756B]">
+                              {VOTING_METHOD_META[r.votingMethod].shortLabel}
+                            </span>
+                          </p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums text-[#4E554D]">
-                          <span>
-                            Tham gia:{' '}
-                            <strong className="text-[#2E6B55]">
-                              {r.participatedCount}/{r.eligibleActiveMembers}
-                            </strong>{' '}
-                            ({formatPercentVi(r.participationRatePercent)})
-                          </span>
-                          <span>Chọn logo: {r.votedCount}</span>
-                          <span>Hôm nay: {r.updatedTodayBallotCount}</span>
+
+                        {!isFocused && (
                           <button
                             type="button"
                             onClick={() => {
                               setScopeProjectId(r.projectId);
                               setScopeRoundId(r.roundId);
                             }}
-                            className="text-[#2E6B55] font-medium hover:underline"
+                            className="text-xs font-semibold text-[#2E6B55] hover:text-[#225341] hover:underline whitespace-nowrap shrink-0 min-h-[28px] cursor-pointer"
                           >
-                            Xem riêng vòng này
+                            Xem riêng vòng
                           </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                          <span className="text-[#4E554D]">
+                            <strong className="font-semibold text-[#2E6B55]">
+                              {r.participatedCount}
+                            </strong>
+                            /{r.eligibleActiveMembers} người tham gia
+                            <span className="text-[#6E756B]">
+                              {' '}
+                              ({formatPercentVi(r.participationRatePercent)})
+                            </span>
+                          </span>
+                          <span className="text-[#6E756B] whitespace-nowrap">
+                            Hôm nay: {r.updatedTodayBallotCount}
+                          </span>
+                        </div>
+                        <div
+                          className="h-1.5 w-full rounded-full bg-[#ECE7DA] overflow-hidden"
+                          aria-hidden="true"
+                        >
+                          <div
+                            className="h-full rounded-full bg-[#2E6B55] transition-all duration-500"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, r.participationRatePercent))}%`,
+                            }}
+                          />
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-              {/* Honest timestamp limitation note */}
-              <p className="text-[11px] text-[#7A8177] leading-relaxed">
-                {SUBMITTED_AT_RELIABILITY_NOTICE}
-                {kpis.isMultiRoundAggregated
-                  ? ' Ở chế độ xem nhiều vòng đang mở, các chỉ số thành viên ở trên đếm theo thành viên duy nhất tham gia ít nhất một vòng.'
-                  : ''}
-              </p>
-            </div>
-
-            {/* ==============================================================
-             * 2. RECENT VOTING ACTIVITY FEED — HOẠT ĐỘNG BÌNH CHỌN MỚI NHẤT
-             * ============================================================ */}
-            <div className="space-y-4 pt-2 border-t border-[#EAE6D9]">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                <div>
-                  <h3 className="font-serif text-lg font-semibold text-[#232924]">
+          {/* ================================================================
+           * D. HOẠT ĐỘNG MỚI NHẤT (Không gian ưu tiên chính)
+           * ============================================================== */}
+          <Card padding="none" className="overflow-hidden">
+            {/* Feed Header + Search/Filters */}
+            <div className="p-4 sm:p-5 border-b border-[#EAE6D9] space-y-3.5 bg-[#FFFDF9]">
+              <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-semibold text-[#232924]">
                     Hoạt động bình chọn mới nhất
-                  </h3>
+                  </h2>
                   <p className="text-xs text-[#6E756B] mt-0.5">
-                    {LIVE_FEED_HONESTY_NOTICE}
+                    Trạng thái phiếu cập nhật gần nhất theo từng thành viên
                   </p>
                 </div>
-                <div className="text-xs text-[#6E756B] tabular-nums shrink-0">
-                  Hiển thị {visibleFeedItems.length} / {filteredFeedItems.length}{' '}
-                  phiếu
+
+                <div className="text-xs text-[#6E756B] tabular-nums shrink-0 whitespace-nowrap">
+                  {visibleFeedItems.length}/{filteredFeedItems.length} phiếu
                   {liveVoting.sessionNewOrUpdatedCount > 0 && (
-                    <span className="ml-2 text-[#2E6B55] font-medium">
-                      · {liveVoting.sessionNewOrUpdatedCount} cập nhật mới trong
-                      phiên
+                    <span className="ml-1.5 text-[#2E6B55] font-medium">
+                      · {liveVoting.sessionNewOrUpdatedCount} mới trong phiên
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Search & Filter Bar */}
+              {/* Search & Filter Bar — responsive without squeezing */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-                <div className="relative lg:col-span-5">
-                  <Search className="w-4 h-4 text-[#7A8177] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <div className="relative sm:col-span-2 lg:col-span-5 min-w-0">
+                  <Search
+                    className="w-4 h-4 text-[#7A8177] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
                   <input
                     type="text"
                     value={searchQuery}
@@ -552,15 +774,16 @@ export function AdminOverviewPage({
                       setSearchQuery(e.target.value);
                       setVisibleFeedCount(FEED_PAGE_SIZE);
                     }}
-                    placeholder="Tìm tên thành viên (không dấu) hoặc mã phương án..."
-                    className="w-full pl-9 pr-8 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] placeholder:text-[#8E948B] focus:outline-none focus:border-[#2E6B55]"
+                    placeholder="Tìm tên thành viên hoặc mã PA..."
+                    aria-label="Tìm tên thành viên hoặc mã phương án"
+                    className="w-full min-h-[40px] pl-9 pr-8 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] placeholder:text-[#8E948B] focus:outline-none focus:border-[#2E6B55]"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="Xóa tìm kiếm"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7A8177] hover:text-[#232924]"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded text-[#7A8177] hover:text-[#232924] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -568,7 +791,7 @@ export function AdminOverviewPage({
                 </div>
 
                 {liveVoting.sources.length > 1 && (
-                  <div className="lg:col-span-3">
+                  <div className="lg:col-span-3 min-w-0">
                     <select
                       aria-label="Lọc theo dự án"
                       value={feedProjectFilter}
@@ -577,9 +800,9 @@ export function AdminOverviewPage({
                         setFeedOptionFilter('all');
                         setVisibleFeedCount(FEED_PAGE_SIZE);
                       }}
-                      className="w-full px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
                     >
-                      <option value="all">Tất cả dự án đang mở</option>
+                      <option value="all">Tất cả dự án</option>
                       {liveVoting.sources.map((src) => (
                         <option
                           key={src.project.projectId}
@@ -595,8 +818,8 @@ export function AdminOverviewPage({
                 <div
                   className={
                     liveVoting.sources.length > 1
-                      ? 'lg:col-span-2'
-                      : 'lg:col-span-4'
+                      ? 'lg:col-span-2 min-w-0'
+                      : 'lg:col-span-4 min-w-0'
                   }
                 >
                   <select
@@ -606,9 +829,9 @@ export function AdminOverviewPage({
                       setFeedOptionFilter(e.target.value);
                       setVisibleFeedCount(FEED_PAGE_SIZE);
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
                   >
-                    <option value="all">Tất cả phương án</option>
+                    <option value="all">Mọi phương án</option>
                     {filterableOptions.map((opt) => (
                       <option key={opt.optionId} value={opt.optionId}>
                         {opt.label}
@@ -620,8 +843,8 @@ export function AdminOverviewPage({
                 <div
                   className={
                     liveVoting.sources.length > 1
-                      ? 'lg:col-span-2'
-                      : 'lg:col-span-3'
+                      ? 'lg:col-span-2 min-w-0'
+                      : 'lg:col-span-3 min-w-0'
                   }
                 >
                   <select
@@ -637,7 +860,7 @@ export function AdminOverviewPage({
                       );
                       setVisibleFeedCount(FEED_PAGE_SIZE);
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#DDD8CB] bg-white text-sm text-[#232924] focus:outline-none focus:border-[#2E6B55]"
                   >
                     <option value="all">Mọi trạng thái</option>
                     <option value="voted">Đã chọn logo</option>
@@ -646,238 +869,101 @@ export function AdminOverviewPage({
                   </select>
                 </div>
               </div>
-
-              {/* Feed Rows */}
-              {visibleFeedItems.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#DDD8CB] bg-[#FAF8F2] py-8 px-4 text-center space-y-2">
-                  <p className="text-sm font-medium text-[#232924]">
-                    {allFeedItems.length === 0
-                      ? 'Chưa có thành viên nào gửi phiếu trong phạm vi đang chọn.'
-                      : 'Không tìm thấy phiếu phù hợp với bộ lọc hiện tại.'}
-                  </p>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setFeedProjectFilter('all');
-                        setFeedOptionFilter('all');
-                        setFeedStatusFilter('all');
-                      }}
-                      className="text-xs font-medium text-[#2E6B55] hover:underline"
-                    >
-                      Xóa toàn bộ bộ lọc
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="divide-y divide-[#EAE6D9] border border-[#EAE6D9] rounded-xl overflow-hidden bg-white">
-                  {visibleFeedItems.map((item) => {
-                    const isHighlighted = liveVoting.highlightedBallotKeys.has(
-                      item.key
-                    );
-                    const sessionEv = item.sessionEvent;
-                    return (
-                      <div
-                        key={item.key}
-                        className={`p-4 transition-colors duration-700 ${
-                          isHighlighted
-                            ? 'bg-[#EEF7F2]'
-                            : 'bg-white hover:bg-[#FCFBF8]'
-                        }`}
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1 space-y-2">
-                            {/* Member Name + Context Metadata */}
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                              <span className="text-sm font-semibold text-[#232924]">
-                                {item.displayName}
-                              </span>
-                              {item.isHiddenMember && (
-                                <span className="text-[11px] text-[#7A8177]">
-                                  (Đang ẩn)
-                                </span>
-                              )}
-                              {sessionEv && (
-                                <span className="text-[11px] font-semibold text-[#2E6B55]">
-                                  ·{' '}
-                                  {sessionEv.kind === 'new_ballot'
-                                    ? 'Phiếu mới trong phiên'
-                                    : 'Vừa cập nhật trong phiên'}
-                                </span>
-                              )}
-                              <span className="text-xs text-[#7A8177]">·</span>
-                              <span className="text-xs text-[#5F665D]">
-                                {item.projectName} — Vòng #{item.roundNumber} (
-                                {item.roundName})
-                              </span>
-                            </div>
-
-                            {/* Selection Thumbnails OR Non-Vote Status */}
-                            {item.participationState === 'voted' ? (
-                              <div className="flex flex-wrap items-center gap-2">
-                                {item.selectedOptions.map((opt) => (
-                                  <div
-                                    key={opt.optionId}
-                                    className={`inline-flex items-center gap-2 rounded-lg border px-2 py-1 text-xs ${
-                                      opt.isFavorite
-                                        ? 'border-[#D9BE84] bg-[#FDF9EE] text-[#6B4611]'
-                                        : 'border-[#E6E2D6] bg-[#FAF8F2] text-[#232924]'
-                                    }`}
-                                  >
-                                    <SpecimenImage
-                                      src={opt.coverImageUrl}
-                                      alt={`Phương án ${opt.code}`}
-                                      code={opt.code}
-                                      className="w-7 h-7 rounded object-contain bg-white border border-[#EAE6D9] shrink-0"
-                                    />
-                                    <span className="font-semibold">
-                                      PA {opt.code}
-                                    </span>
-                                    {opt.top3Rank !== null && (
-                                      <span className="font-semibold text-[#2E6B55] tabular-nums">
-                                        #{opt.top3Rank}
-                                      </span>
-                                    )}
-                                    {opt.isFavorite && (
-                                      <span
-                                        className="inline-flex items-center gap-0.5 font-medium text-[#8F5D14]"
-                                        title={
-                                          opt.favoriteSource ===
-                                          'inferred_legacy_single'
-                                            ? 'Ưu tiên nhất diễn giải từ phiếu chọn 1 cũ'
-                                            : 'Ưu tiên nhất được đánh dấu trực tiếp'
-                                        }
-                                      >
-                                        <Star className="w-3 h-3 fill-current" />
-                                        {opt.favoriteSource ===
-                                        'inferred_legacy_single'
-                                          ? 'Ưu tiên (phiếu cũ)'
-                                          : 'Ưu tiên nhất'}
-                                      </span>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="text-xs font-medium text-[#7D5212]">
-                                {
-                                  PARTICIPATION_STATUS_LABELS[
-                                    item.participationState
-                                  ]
-                                }
-                              </p>
-                            )}
-
-                            {/* Exact live-session delta (ONLY when observed in active session) */}
-                            {sessionEv &&
-                              (sessionEv.addedOptionIds.length > 0 ||
-                                sessionEv.removedOptionIds.length > 0) && (
-                                <p className="text-[11px] text-[#2E6B55]">
-                                  Thay đổi trong phiên:{' '}
-                                  {sessionEv.addedOptionIds.length > 0 && (
-                                    <span>
-                                      +{sessionEv.addedOptionIds.length} phương
-                                      án
-                                    </span>
-                                  )}
-                                  {sessionEv.addedOptionIds.length > 0 &&
-                                    sessionEv.removedOptionIds.length > 0 &&
-                                    ' · '}
-                                  {sessionEv.removedOptionIds.length > 0 && (
-                                    <span className="text-[#8F5D14]">
-                                      -{sessionEv.removedOptionIds.length} phương
-                                      án
-                                    </span>
-                                  )}
-                                </p>
-                              )}
-                          </div>
-
-                          {/* Timestamp + Inspect Detail Action */}
-                          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                            <div
-                              className="inline-flex items-center gap-1 text-xs text-[#6E756B] tabular-nums"
-                              title={formatExactTimeVi(item.updatedAtMs)}
-                            >
-                              <Clock className="w-3.5 h-3.5 text-[#8E948B]" />
-                              <span>
-                                {formatRelativeTimeVi(item.updatedAtMs, nowMs)}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2.5">
-                              {item.totalCommentCount > 0 && (
-                                <span className="inline-flex items-center gap-1 text-xs text-[#5F665D] tabular-nums">
-                                  <MessageSquare className="w-3.5 h-3.5 text-[#7A8177]" />
-                                  {item.totalCommentCount} góp ý
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setSelectedBallotDetail(item)}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[#2E6B55] hover:underline"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                Xem chi tiết
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {filteredFeedItems.length > visibleFeedCount && (
-                <div className="text-center pt-1">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setVisibleFeedCount((c) => c + FEED_PAGE_SIZE)
-                    }
-                  >
-                    Xem thêm hoạt động (
-                    {filteredFeedItems.length - visibleFeedCount} phiếu còn lại)
-                  </Button>
-                </div>
-              )}
             </div>
-          </div>
-        )}
-      </Card>
+
+            {/* Feed Rows */}
+            {visibleFeedItems.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-2 bg-white">
+                <p className="text-sm font-medium text-[#232924]">
+                  {allFeedItems.length === 0
+                    ? 'Chưa có thành viên nào gửi phiếu trong phạm vi đang chọn.'
+                    : 'Không tìm thấy phiếu phù hợp với bộ lọc hiện tại.'}
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setFeedProjectFilter('all');
+                      setFeedOptionFilter('all');
+                      setFeedStatusFilter('all');
+                    }}
+                    className="text-xs font-semibold text-[#2E6B55] hover:underline cursor-pointer"
+                  >
+                    Xóa toàn bộ bộ lọc
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#EAE6D9]">
+                {visibleFeedItems.map((item, idx) => (
+                  <LiveActivityFeedItemCard
+                    key={item.key}
+                    item={item}
+                    isHighlighted={liveVoting.highlightedBallotKeys.has(
+                      item.key
+                    )}
+                    nowMs={nowMs}
+                    priorityThumbs={idx < 4}
+                    onInspect={setSelectedBallotDetail}
+                    onOpenOptionViewer={handleOpenOptionViewer}
+                  />
+                ))}
+              </div>
+            )}
+
+            {filteredFeedItems.length > visibleFeedCount && (
+              <div className="p-4 border-t border-[#EAE6D9] bg-[#FAF8F2] text-center">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setVisibleFeedCount((c) => c + FEED_PAGE_SIZE)
+                  }
+                >
+                  Xem thêm ({filteredFeedItems.length - visibleFeedCount} phiếu
+                  còn lại)
+                </Button>
+              </div>
+            )}
+          </Card>
+        </>
+      )}
 
       {/* ====================================================================
-       * 3. EXISTING SYSTEM OVERVIEW — DỰ ÁN & THÀNH VIÊN (Preserved)
+       * E. TỔNG QUAN HỆ THỐNG — DỰ ÁN & THÀNH VIÊN (Preserved)
        * ================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card padding="md" className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <FolderKanban className="w-4 h-4 text-[#2E6B55]" />
-              <h2 className="font-serif text-lg font-semibold text-[#232924]">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+        <Card padding="md" className="lg:col-span-2 space-y-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <FolderKanban
+                className="w-4 h-4 text-[#2E6B55] shrink-0"
+                aria-hidden="true"
+              />
+              <h2 className="text-base font-semibold text-[#232924] truncate">
                 Danh sách dự án ({projects.length})
               </h2>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() =>
                   onNavigate({ area: 'admin', page: 'results-feedback' })
                 }
+                className="whitespace-nowrap"
               >
                 Kết quả chi tiết
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
+                rightIcon={<ArrowRight className="w-3.5 h-3.5 shrink-0" />}
                 onClick={() => onNavigate({ area: 'admin', page: 'projects' })}
+                className="whitespace-nowrap"
               >
-                Quản lý dự án
-                <ArrowRight className="w-3.5 h-3.5" />
+                Quản lý
               </Button>
             </div>
           </div>
@@ -885,7 +971,7 @@ export function AdminOverviewPage({
           {projects.length === 0 ? (
             <EmptyState
               title="Chưa có dự án nào"
-              description="Tạo dự án đầu tiên trong mục Quản lý dự án."
+              description="Tạo dự án đầu tiên trong mục Dự án."
             />
           ) : (
             <div className="divide-y divide-[#EAE6D9]">
@@ -898,7 +984,7 @@ export function AdminOverviewPage({
                     <p className="text-sm font-semibold text-[#232924] truncate">
                       {project.name}
                     </p>
-                    <p className="text-xs text-[#6E756B] mt-0.5">
+                    <p className="text-xs text-[#6E756B] mt-0.5 truncate">
                       {STATUS_LABELS[project.status]}
                       {project.openRoundName
                         ? ` · Đang mở: ${project.openRoundName}`
@@ -913,7 +999,7 @@ export function AdminOverviewPage({
                           setScopeProjectId(project.projectId);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="text-xs font-medium text-[#2E6B55] hover:underline"
+                        className="text-xs font-medium text-[#2E6B55] hover:underline whitespace-nowrap cursor-pointer"
                       >
                         Theo dõi vòng mở
                       </button>
@@ -924,6 +1010,7 @@ export function AdminOverviewPage({
                       onClick={() =>
                         onNavigate({ area: 'admin', page: 'projects' })
                       }
+                      className="whitespace-nowrap"
                     >
                       Mở
                     </Button>
@@ -934,11 +1021,14 @@ export function AdminOverviewPage({
           )}
         </Card>
 
-        <Card padding="md" className="space-y-4">
+        <Card padding="md" className="space-y-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#2E6B55]" />
-              <h2 className="font-serif text-lg font-semibold text-[#232924]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Users
+                className="w-4 h-4 text-[#2E6B55] shrink-0"
+                aria-hidden="true"
+              />
+              <h2 className="text-base font-semibold text-[#232924] truncate">
                 Thành viên
               </h2>
             </div>
@@ -946,6 +1036,7 @@ export function AdminOverviewPage({
               variant="secondary"
               size="sm"
               onClick={() => onNavigate({ area: 'admin', page: 'members' })}
+              className="whitespace-nowrap shrink-0"
             >
               Quản lý
             </Button>
@@ -970,12 +1061,12 @@ export function AdminOverviewPage({
             {activeMembers.slice(0, 12).map((member) => (
               <div
                 key={member.memberId}
-                className="py-2 flex items-center justify-between text-xs"
+                className="py-2 flex items-center justify-between gap-2 text-xs"
               >
-                <span className="font-medium text-[#232924]">
+                <span className="font-medium text-[#232924] truncate">
                   {member.displayName}
                 </span>
-                <span className="text-[#7A8177] tabular-nums">
+                <span className="text-[#7A8177] tabular-nums shrink-0">
                   #{member.sortOrder}
                 </span>
               </div>
@@ -990,7 +1081,7 @@ export function AdminOverviewPage({
       </div>
 
       {/* ====================================================================
-       * BALLOT DETAIL MODAL (Full selections + private comments on demand)
+       * BALLOT DETAIL MODAL (Square clickable thumbnails + private comments)
        * ================================================================== */}
       <Modal
         isOpen={selectedBallotDetail !== null}
@@ -1002,7 +1093,10 @@ export function AdminOverviewPage({
         }
         subtitle={
           selectedBallotDetail
-            ? `${selectedBallotDetail.projectName} · Vòng #${selectedBallotDetail.roundNumber} (${selectedBallotDetail.roundName})`
+            ? `${selectedBallotDetail.projectName} · ${formatConciseRoundLabel(
+                selectedBallotDetail.roundNumber,
+                selectedBallotDetail.roundName
+              )}`
             : undefined
         }
         size="lg"
@@ -1051,50 +1145,80 @@ export function AdminOverviewPage({
 
             {selectedBallotDetail.participationState === 'voted' && (
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#5F665D]">
-                  Phương án đang chọn ({selectedBallotDetail.selectedOptions.length})
+                <p className="text-xs font-semibold text-[#5F665D]">
+                  Phương án đang chọn (
+                  {selectedBallotDetail.selectedOptions.length})
                 </p>
                 <div className="space-y-2">
-                  {selectedBallotDetail.selectedOptions.map((opt) => (
-                    <div
-                      key={opt.optionId}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#EAE6D9] p-2.5 bg-white"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <SpecimenImage
-                          src={opt.coverImageUrl}
-                          alt={`Phương án ${opt.code}`}
-                          code={opt.code}
-                          className="w-11 h-11 rounded object-contain bg-[#FAF8F2] border border-[#EAE6D9] shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#232924]">
-                            Phương án {opt.code}
-                          </p>
-                          {opt.conceptName && (
-                            <p className="text-xs text-[#6E756B] truncate">
-                              {opt.conceptName}
+                  {selectedBallotDetail.selectedOptions.map((opt) => {
+                    const thumbSrc = opt.coverImageUrl
+                      ? getCloudinaryThumbnailUrl(opt.coverImageUrl, 240, 'eco')
+                      : '';
+                    const isLegacyInferred =
+                      opt.favoriteSource === 'inferred_legacy_single';
+                    return (
+                      <div
+                        key={opt.optionId}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-[#EAE6D9] p-2.5 bg-white"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenOptionViewer(
+                                selectedBallotDetail.projectId,
+                                selectedBallotDetail.roundId,
+                                opt.optionId
+                              )
+                            }
+                            aria-label={`Xem phóng lớn Phương án ${opt.code}`}
+                            className="w-14 h-14 aspect-square rounded-lg overflow-hidden bg-white border border-[#E2DDD0] hover:border-[#2E6B55] transition-colors shrink-0 cursor-pointer"
+                          >
+                            <SpecimenImage
+                              src={thumbSrc}
+                              alt={`Phương án ${opt.code}`}
+                              code={opt.code}
+                              aspectClassName="aspect-square"
+                              surfaceClassName="bg-white"
+                              compact
+                            />
+                          </button>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#232924]">
+                              Phương án {opt.code}
                             </p>
+                            {opt.conceptName && (
+                              <p className="text-xs text-[#6E756B] truncate">
+                                {opt.conceptName}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-xs font-medium shrink-0 text-right">
+                          {opt.top3Rank !== null && (
+                            <span className="text-[#2E6B55] tabular-nums block">
+                              Hạng #{opt.top3Rank} ({opt.top3Points} điểm)
+                            </span>
+                          )}
+                          {opt.isFavorite && (
+                            <span className="inline-flex items-center gap-1 text-[#8F5D14]">
+                              <Star
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isLegacyInferred ? '' : 'fill-current'
+                                }`}
+                              />
+                              <span>
+                                {isLegacyInferred
+                                  ? 'Ưu tiên (phiếu chọn 1 cũ)'
+                                  : 'Ưu tiên nhất'}
+                              </span>
+                            </span>
                           )}
                         </div>
                       </div>
-                      <div className="text-xs font-medium shrink-0">
-                        {opt.top3Rank !== null && (
-                          <span className="text-[#2E6B55] tabular-nums">
-                            Hạng #{opt.top3Rank} ({opt.top3Points} điểm)
-                          </span>
-                        )}
-                        {opt.isFavorite && (
-                          <span className="inline-flex items-center gap-1 text-[#8F5D14]">
-                            <Star className="w-3.5 h-3.5 fill-current" />
-                            {opt.favoriteSource === 'inferred_legacy_single'
-                              ? 'Ưu tiên (từ phiếu chọn 1 cũ)'
-                              : 'Ưu tiên nhất'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1102,7 +1226,7 @@ export function AdminOverviewPage({
             {/* Per-logo comments */}
             {selectedBallotDetail.logoComments.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#5F665D]">
+                <p className="text-xs font-semibold text-[#5F665D]">
                   Góp ý theo từng phương án (
                   {selectedBallotDetail.logoComments.length})
                 </p>
@@ -1128,7 +1252,7 @@ export function AdminOverviewPage({
             {/* General comment */}
             {selectedBallotDetail.generalComment && (
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#5F665D]">
+                <p className="text-xs font-semibold text-[#5F665D]">
                   Góp ý chung
                 </p>
                 <div className="rounded-lg border border-[#EAE6D9] bg-[#FAF8F2] p-3 text-sm text-[#3A413B] whitespace-pre-wrap">
@@ -1155,6 +1279,15 @@ export function AdminOverviewPage({
           </div>
         )}
       </Modal>
+
+      {/* Shared Immersive Art Viewer when Admin clicks any logo thumbnail */}
+      <FullScreenImageViewer
+        option={viewerState?.option ?? null}
+        options={viewerState?.options}
+        initialImageIndex={viewerState?.initialImageIndex ?? 0}
+        exhibitionMode
+        onClose={() => setViewerState(null)}
+      />
     </div>
   );
 }

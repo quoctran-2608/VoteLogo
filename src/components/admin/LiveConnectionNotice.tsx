@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import type { LiveConnectionState } from '../../hooks/useAdminLiveVoting';
 import { formatExactTimeVi, formatRelativeTimeVi } from '../../utils/liveVotingFeed';
@@ -13,6 +14,8 @@ interface LiveConnectionNoticeProps {
   onRefresh: () => void;
   onRetry: () => void;
   snapshotLabel?: string;
+  compact?: boolean;
+  extraAction?: ReactNode;
 }
 
 export function LiveConnectionNotice({
@@ -24,32 +27,36 @@ export function LiveConnectionNotice({
   nowMs,
   onRefresh,
   onRetry,
-  snapshotLabel = 'Vòng không mở — đang xem số liệu theo yêu cầu',
+  snapshotLabel = 'Vòng không mở — số liệu theo yêu cầu',
+  compact = false,
+  extraAction,
 }: LiveConnectionNoticeProps) {
   const statusConfig = (() => {
     switch (connectionState) {
       case 'live':
         return {
-          icon: <Wifi className="w-3.5 h-3.5 text-[#2E6B55]" />,
+          icon: <Wifi className="w-3.5 h-3.5 text-[#2E6B55] shrink-0" />,
           text: 'Cập nhật trực tiếp',
           textClass: 'text-[#2E6B55]',
         };
       case 'connecting':
         return {
-          icon: <RefreshCw className="w-3.5 h-3.5 text-[#5F665D] animate-spin" />,
-          text: 'Đang kết nối dữ liệu trực tiếp...',
+          icon: (
+            <RefreshCw className="w-3.5 h-3.5 text-[#5F665D] animate-spin shrink-0" />
+          ),
+          text: 'Đang kết nối...',
           textClass: 'text-[#5F665D]',
         };
       case 'offline_cached':
         return {
-          icon: <WifiOff className="w-3.5 h-3.5 text-[#8F5D14]" />,
-          text: 'Mất kết nối tạm thời — đang giữ số liệu gần nhất',
+          icon: <WifiOff className="w-3.5 h-3.5 text-[#8F5D14] shrink-0" />,
+          text: 'Mất kết nối tạm thời',
           textClass: 'text-[#8F5D14]',
         };
       case 'error':
         return {
-          icon: <WifiOff className="w-3.5 h-3.5 text-[#A63429]" />,
-          text: 'Gián đoạn đồng bộ — đang giữ số liệu gần nhất',
+          icon: <WifiOff className="w-3.5 h-3.5 text-[#A63429] shrink-0" />,
+          text: 'Gián đoạn đồng bộ',
           textClass: 'text-[#A63429]',
         };
       case 'snapshot':
@@ -69,10 +76,15 @@ export function LiveConnectionNotice({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-3 py-2 border-y border-[#EAE6D9]">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+      <div
+        className={[
+          'flex flex-wrap items-center justify-between gap-x-3 gap-y-2',
+          compact ? 'pt-0.5' : 'py-2 border-y border-[#EAE6D9]',
+        ].join(' ')}
+      >
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs min-w-0">
           <span
-            className={`inline-flex items-center gap-1.5 font-medium ${statusConfig.textClass}`}
+            className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${statusConfig.textClass}`}
           >
             {statusConfig.icon}
             {statusConfig.text}
@@ -83,17 +95,17 @@ export function LiveConnectionNotice({
                 ·
               </span>
               <span
-                className="text-[#6E756B] tabular-nums"
-                title={formatExactTimeVi(lastSyncedAtMs)}
+                className="text-[#6E756B] tabular-nums whitespace-nowrap"
+                title={`Đồng bộ lần cuối: ${formatExactTimeVi(lastSyncedAtMs)}`}
               >
-                Đồng bộ {formatRelativeTimeVi(lastSyncedAtMs, nowMs)} (
-                {formatExactTimeVi(lastSyncedAtMs)})
+                Đồng bộ: {formatRelativeTimeVi(lastSyncedAtMs, nowMs)}
               </span>
             </>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {extraAction}
           {(connectionState === 'error' ||
             connectionState === 'offline_cached') && (
             <Button
@@ -101,8 +113,9 @@ export function LiveConnectionNotice({
               size="sm"
               onClick={onRetry}
               disabled={refreshing}
+              className="min-h-[34px] px-2.5 py-1 text-xs whitespace-nowrap"
             >
-              Thử kết nối lại
+              Thử lại
             </Button>
           )}
           <Button
@@ -110,22 +123,26 @@ export function LiveConnectionNotice({
             size="sm"
             onClick={onRefresh}
             disabled={refreshing || connectionState === 'idle'}
+            aria-label="Tải lại dữ liệu"
+            leftIcon={
+              <RefreshCw
+                className={`w-3.5 h-3.5 shrink-0 ${refreshing ? 'animate-spin' : ''}`}
+              />
+            }
+            className="min-h-[34px] px-2.5 py-1 text-xs whitespace-nowrap"
           >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
-            />
-            {refreshing ? 'Đang tải...' : 'Tải lại số liệu'}
+            {refreshing ? 'Đang tải...' : 'Tải lại'}
           </Button>
         </div>
       </div>
 
       {error && (
         <div className="rounded-lg border border-[#E7C2BD] bg-[#FCF4F3] px-3.5 py-2.5 text-xs text-[#A63429] flex flex-wrap items-center justify-between gap-2">
-          <span>{error}</span>
+          <span className="min-w-0 break-words">{error}</span>
           <button
             type="button"
             onClick={onRetry}
-            className="font-semibold underline underline-offset-2 hover:text-[#7E251C]"
+            className="font-semibold underline underline-offset-2 hover:text-[#7E251C] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Thử lại
           </button>

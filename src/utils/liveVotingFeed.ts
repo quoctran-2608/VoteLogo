@@ -506,11 +506,17 @@ export function buildLiveActivityFeedItems(
         }
 
         if (row.participationState === 'voted' && cell.selected) {
+          const resolvedCoverUrl =
+            option.coverImageUrl ||
+            option.images?.find((img) => img.isCover && img.secureUrl)
+              ?.secureUrl ||
+            option.images?.[0]?.secureUrl ||
+            '';
           selectedOptions.push({
             optionId: option.optionId,
             code: option.code,
             conceptName: option.conceptName,
-            coverImageUrl: option.coverImageUrl,
+            coverImageUrl: resolvedCoverUrl,
             isFavorite: cell.isFavorite,
             favoriteSource: cell.favoriteSource,
             top3Rank: cell.top3Rank,
