@@ -7,7 +7,6 @@ import {
   Clock,
   ExternalLink,
   Eye,
-  Loader2,
   RefreshCw,
   Search,
   UserPlus,
@@ -51,7 +50,10 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
   } = useFirebase();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [enteringMemberId, setEnteringMemberId] = useState<string | null>(null);
+  const [pendingConfirmMember, setPendingConfirmMember] =
+    useState<MemberRecord | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [entryError, setEntryError] = useState<string | null>(null);
   const enteringLockRef = useRef(false);
 
@@ -111,10 +113,8 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
     return () => window.clearInterval(timer);
   }, [isRequestModalOpen, cooldownRemainingSeconds]);
 
-  const isEntering = enteringMemberId !== null;
-
-  // Unified One-tap Entry handler: reuses the exact existing selectMember + navigate flow
-  const handleEnterAsMember = async (member: MemberRecord) => {
+  // Step 1: Tap a name -> open centered confirmation modal (preserves scroll & search)
+  const handleSelectMemberForConfirm = (member: MemberRecord) => {
     if (enteringLockRef.current || membersLoading) return;
 
     const liveMember = members.find((m) => m.memberId === member.memberId);
@@ -125,13 +125,38 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
       return;
     }
 
-    enteringLockRef.current = true;
-    setEnteringMemberId(liveMember.memberId);
     setEntryError(null);
+    setConfirmError(null);
+    setPendingConfirmMember(liveMember);
+  };
+
+  const handleCancelConfirm = () => {
+    if (isConfirming || enteringLockRef.current) return;
+    setPendingConfirmMember(null);
+    setConfirmError(null);
+  };
+
+  // Step 2: Confirm inside modal -> execute existing selectMember + navigate flow
+  const handleConfirmMemberEntry = async () => {
+    if (!pendingConfirmMember || enteringLockRef.current || isConfirming) return;
+
+    const liveMember = members.find(
+      (m) => m.memberId === pendingConfirmMember.memberId
+    );
+    if (!liveMember || !liveMember.active) {
+      setConfirmError(
+        'Tên này hiện không còn trong danh sách đang hoạt động. Vui lòng chọn lại tên khác.'
+      );
+      return;
+    }
+
+    enteringLockRef.current = true;
+    setIsConfirming(true);
+    setConfirmError(null);
 
     try {
       if (!authReady) {
-        throw new Error('Hệ thống đang kết nối. Vui lòng chạm lại sau giây lát.');
+        throw new Error('Hệ thống đang kết nối. Vui lòng thử lại sau giây lát.');
       }
 
       if (!auth.currentUser) {
@@ -148,8 +173,8 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
       onNavigate({ area: 'member', page: 'projects' });
     } catch (error) {
       enteringLockRef.current = false;
-      setEnteringMemberId(null);
-      setEntryError(
+      setIsConfirming(false);
+      setConfirmError(
         error instanceof Error && error.message
           ? error.message
           : 'Không thể xác nhận danh tính lúc này. Vui lòng thử lại.'
@@ -157,6 +182,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
     }
   };
 
+  // Guest exhibition mode enters immediately without identity confirmation modal
   const handleEnterExhibition = () => {
     if (enteringLockRef.current) return;
     enteringLockRef.current = true;
@@ -184,10 +210,9 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
   };
 
   const handlePickExistingFromModal = (member: MemberRecord) => {
-    setSearchQuery('');
     setIsRequestModalOpen(false);
     setRequestError(null);
-    void handleEnterAsMember(member);
+    handleSelectMemberForConfirm(member);
   };
 
   const handleSubmitJoinRequest = async (event: FormEvent) => {
@@ -289,7 +314,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
           </div>
           <button
             type="button"
-            disabled={isEntering}
+            disabled={isConfirming}
             onClick={handleEnterExhibition}
             className="text-xs font-semibold text-[#6E460E] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] px-1 disabled:opacity-50"
           >
@@ -315,17 +340,17 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
             </div>
             <button
               type="button"
-              disabled={isEntering}
-              onClick={() => handlePickExistingFromModal(approvedOfficialMember)}
+              disabled={isConfirming}
+              onClick={() => handleSelectMemberForConfirm(approvedOfficialMember)}
               className="text-xs font-semibold text-[#1F6E50] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] px-1 disabled:opacity-50"
             >
-              Vào ngay
+              Chọn tên này
             </button>
           </div>
         )}
 
       <Card padding="md" className="space-y-4">
-        {/* Inline error feedback if identity confirmation fails */}
+        {/* Inline error feedback if a stale member was tapped */}
         {entryError && (
           <div
             role="alert"
@@ -339,17 +364,14 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
           </div>
         )}
 
-        {/* Recent device member suggestion — direct One-tap Entry */}
+        {/* Recent device member suggestion — opens centered confirmation modal */}
         {showRecentSuggestion && recentMember && (
           <button
             type="button"
-            disabled={isEntering}
-            onClick={() => {
-              setSearchQuery('');
-              void handleEnterAsMember(recentMember);
-            }}
-            aria-label={`Vào ngay với tên gần đây ${recentMember.displayName}`}
-            className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-[#F4FAF6] border border-[#BFD9CA] hover:border-[#2E6B55] hover:bg-[#EAF5EF] active:scale-[0.99] flex items-center justify-between gap-3 text-left transition-all cursor-pointer disabled:opacity-65 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55]"
+            disabled={isConfirming}
+            onClick={() => handleSelectMemberForConfirm(recentMember)}
+            aria-label={`Chọn tên dùng gần đây ${recentMember.displayName}`}
+            className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-[#F4FAF6] border border-[#BFD9CA] hover:border-[#2E6B55] hover:bg-[#EAF5EF] active:scale-[0.99] flex items-center justify-between gap-3 text-left transition-all cursor-pointer disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55]"
           >
             <div className="min-w-0">
               <div className="text-xs text-[#2E6B55] font-medium">
@@ -359,17 +381,10 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                 {recentMember.displayName}
               </div>
             </div>
-            {enteringMemberId === recentMember.memberId ? (
-              <Loader2
-                className="w-5 h-5 text-[#2E6B55] animate-spin shrink-0"
-                aria-hidden="true"
-              />
-            ) : (
-              <ChevronRight
-                className="w-5 h-5 text-[#2E6B55] shrink-0"
-                aria-hidden="true"
-              />
-            )}
+            <ChevronRight
+              className="w-5 h-5 text-[#2E6B55] shrink-0"
+              aria-hidden="true"
+            />
           </button>
         )}
 
@@ -389,7 +404,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            disabled={isEntering}
+            disabled={isConfirming}
             value={searchQuery}
             onChange={(event) => {
               setSearchQuery(event.target.value);
@@ -399,7 +414,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
             aria-label="Tìm tên hoặc pháp danh"
             className="w-full min-h-[48px] rounded-xl bg-[#FFFFFF] border border-[#E2DDD0] pl-10 pr-11 text-base text-[#232924] placeholder:text-[#8C9187] transition-colors hover:border-[#C8C0AE] focus:border-[#2E6B55] focus:outline-none focus:ring-2 focus:ring-[#2E6B55]/15 disabled:opacity-65"
           />
-          {searchQuery.length > 0 && !isEntering && (
+          {searchQuery.length > 0 && !isConfirming && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
@@ -411,7 +426,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
           )}
         </div>
 
-        {/* Official member list — direct tactile One-tap buttons */}
+        {/* Official member list — tactile buttons that open the centered confirmation modal */}
         {!authReady || membersLoading ? (
           <LoadingSpinner label="Đang tải danh sách..." />
         ) : filteredMembers.length === 0 ? (
@@ -450,22 +465,17 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
             {filteredMembers.map((member) => {
               const isCurrentSession =
                 selectedMember?.memberId === member.memberId;
-              const isThisEntering = enteringMemberId === member.memberId;
               return (
                 <div key={member.memberId} role="listitem">
                   <button
                     type="button"
-                    disabled={isEntering}
-                    onClick={() => void handleEnterAsMember(member)}
-                    aria-busy={isThisEntering}
+                    disabled={isConfirming}
+                    onClick={() => handleSelectMemberForConfirm(member)}
                     className={[
-                      'w-full min-h-[60px] py-3.5 px-4 flex items-center justify-between gap-3 text-left rounded-xl border transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55] disabled:cursor-wait',
-                      isThisEntering
-                        ? 'bg-[#EAF3EE] border-[#2E6B55]'
-                        : isCurrentSession
-                          ? 'bg-[#F4FAF6] border-[#A7CEB9] hover:border-[#2E6B55] hover:bg-[#EAF3EE]'
-                          : 'bg-[#FFFFFF] border-[#E0DACD] hover:border-[#2E6B55] hover:bg-[#F7FAF8] active:bg-[#EAF3EE]',
-                      isEntering && !isThisEntering ? 'opacity-55' : '',
+                      'w-full min-h-[60px] py-3.5 px-4 flex items-center justify-between gap-3 text-left rounded-xl border transition-all cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E6B55] disabled:opacity-65',
+                      isCurrentSession
+                        ? 'bg-[#F4FAF6] border-[#A7CEB9] hover:border-[#2E6B55] hover:bg-[#EAF3EE]'
+                        : 'bg-[#FFFFFF] border-[#E0DACD] hover:border-[#2E6B55] hover:bg-[#F7FAF8] active:bg-[#EAF3EE]',
                     ].join(' ')}
                   >
                     <span className="text-base sm:text-[17px] font-medium text-[#232924] leading-snug break-words">
@@ -473,22 +483,15 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                     </span>
 
                     <span className="inline-flex items-center gap-2 shrink-0">
-                      {isCurrentSession && !isThisEntering && (
+                      {isCurrentSession && (
                         <span className="text-xs font-medium text-[#2E6B55] whitespace-nowrap">
                           Đang chọn
                         </span>
                       )}
-                      {isThisEntering ? (
-                        <Loader2
-                          className="w-5 h-5 text-[#2E6B55] animate-spin"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <ChevronRight
-                          className="w-5 h-5 text-[#7A8177]"
-                          aria-hidden="true"
-                        />
-                      )}
+                      <ChevronRight
+                        className="w-5 h-5 text-[#7A8177]"
+                        aria-hidden="true"
+                      />
                     </span>
                   </button>
                 </div>
@@ -497,13 +500,13 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
           </div>
         )}
 
-        {/* Secondary Actions (no intermediate "Tiếp tục" button) */}
+        {/* Secondary Actions (no bottom "Tiếp tục" button) */}
         <div className="pt-3 border-t border-[#ECE7DC] grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Button
             type="button"
             variant="secondary"
             size="md"
-            disabled={isEntering}
+            disabled={isConfirming}
             leftIcon={<UserPlus className="w-4 h-4" />}
             onClick={handleOpenRequestModal}
             className="w-full"
@@ -514,7 +517,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
             type="button"
             variant="ghost"
             size="md"
-            disabled={isEntering}
+            disabled={isConfirming}
             leftIcon={<Eye className="w-4 h-4" />}
             onClick={handleEnterExhibition}
             className="w-full"
@@ -523,6 +526,75 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
           </Button>
         </div>
       </Card>
+
+      {/* ====================================================================
+       * CENTERED IDENTITY CONFIRMATION MODAL (Floating overlay)
+       * ================================================================== */}
+      <Modal
+        isOpen={pendingConfirmMember !== null}
+        onClose={handleCancelConfirm}
+        disableClose={isConfirming}
+        title="Xác nhận danh tính"
+        size="sm"
+        centered
+      >
+        {pendingConfirmMember && (
+          <div className="space-y-5 text-center">
+            <div className="space-y-3">
+              <p className="text-sm sm:text-[15px] text-[#5F665D]">
+                Bạn có phải là
+              </p>
+
+              <div className="rounded-xl border border-[#D4E3D9] bg-[#F4FAF6] px-4 py-4">
+                <p className="text-2xl sm:text-[26px] font-semibold text-[#232924] leading-snug break-words">
+                  {pendingConfirmMember.displayName}
+                </p>
+              </div>
+
+              <p className="text-sm text-[#5F665D] leading-relaxed">
+                Vui lòng kiểm tra đúng tên trước khi tham gia.
+              </p>
+            </div>
+
+            {confirmError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F0C6C2] bg-[#FDF2F1] px-3.5 py-3 flex items-start gap-2.5 text-left text-sm text-[#7F241C]"
+              >
+                <AlertCircle
+                  className="w-4 h-4 text-[#A63429] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span className="leading-snug">{confirmError}</span>
+              </div>
+            )}
+
+            <div className="space-y-2.5 pt-1">
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                fullWidth
+                isLoading={isConfirming}
+                disabled={isConfirming}
+                onClick={() => void handleConfirmMemberEntry()}
+              >
+                Đúng, vào dự án
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                fullWidth
+                disabled={isConfirming}
+                onClick={handleCancelConfirm}
+              >
+                Chọn lại tên
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Join Request Modal ("Tôi chưa có tên") */}
       <Modal
@@ -573,11 +645,13 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                 type="button"
                 variant="primary"
                 size="md"
-                disabled={isEntering}
+                disabled={isConfirming}
                 rightIcon={<ArrowRight className="w-4 h-4" />}
-                onClick={() => handlePickExistingFromModal(approvedOfficialMember)}
+                onClick={() =>
+                  handlePickExistingFromModal(approvedOfficialMember)
+                }
               >
-                Vào ngay với “{approvedOfficialMember.displayName}”
+                Chọn “{approvedOfficialMember.displayName}”
               </Button>
             </>
           ) : !memberRegistrationConfig.allowNewRequests || isLimitReached ? (
@@ -654,7 +728,7 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
               Tên “{approvedOfficialMember.displayName}” đã được duyệt
             </p>
             <p className="leading-relaxed">
-              Bạn có thể tiếp tục vào bình chọn ngay bây giờ.
+              Bạn có thể vào bình chọn ngay bây giờ.
             </p>
           </div>
         ) : !memberRegistrationConfig.allowNewRequests ? (
@@ -714,9 +788,9 @@ export function NameSelectionPage({ onNavigate }: NameSelectionPageProps) {
                     <button
                       key={match.memberId}
                       type="button"
-                      disabled={isEntering}
+                      disabled={isConfirming}
                       onClick={() => handlePickExistingFromModal(match)}
-                      className="inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-lg bg-[#FFFFFF] border border-[#D4CEBE] hover:border-[#2E6B55] text-sm font-medium text-[#232924] transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-wait"
+                      className="inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-lg bg-[#FFFFFF] border border-[#D4CEBE] hover:border-[#2E6B55] text-sm font-medium text-[#232924] transition-colors cursor-pointer disabled:opacity-55"
                     >
                       <span>Chọn “{match.displayName}”</span>
                     </button>

@@ -4518,7 +4518,7 @@ export async function submitBallotAtomically(params: {
             ok: false,
             code: 'permission_denied',
             error:
-              'Phương thức bình chọn hoặc giới hạn lựa chọn của vòng này vừa được mở rộng. Bản nháp lựa chọn và góp ý của quý vị vẫn được giữ nguyên — vui lòng xem lại lựa chọn theo phương thức mới rồi gửi lại.',
+              'Phương thức bình chọn hoặc giới hạn lựa chọn của vòng này vừa được mở rộng. Bản nháp lựa chọn và góp ý của bạn vẫn được giữ nguyên — vui lòng xem lại lựa chọn theo phương thức mới rồi gửi lại.',
           };
         }
 
@@ -4540,7 +4540,7 @@ export async function submitBallotAtomically(params: {
             ok: false,
             code: 'permission_denied',
             error:
-              'Danh sách phương án logo của vòng bình chọn vừa được cập nhật. Vui lòng tải lại trang để đồng bộ và gửi lại (bản nháp của quý vị vẫn được giữ nguyên).',
+              'Danh sách phương án logo của vòng bình chọn vừa được cập nhật. Vui lòng tải lại trang để đồng bộ và gửi lại (bản nháp của bạn vẫn được giữ nguyên).',
           };
         }
 

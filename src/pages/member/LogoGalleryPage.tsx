@@ -391,7 +391,7 @@ export function LogoGalleryPage({
       setIsSubmitModalOpen(false);
       setSubmitError(null);
       setLiveMethodChangedNotice(
-        'Phương thức bình chọn vừa được mở rộng. Bản nháp lựa chọn và góp ý của quý vị vẫn được giữ nguyên — vui lòng xem lại trước khi gửi.'
+        'Phương thức bình chọn vừa được mở rộng. Bản nháp lựa chọn và góp ý của bạn vẫn được giữ nguyên — vui lòng xem lại trước khi gửi.'
       );
     }
     prevRoundConfigRef.current = {
@@ -808,7 +808,7 @@ export function LogoGalleryPage({
 
         {isExhibitionMode && (
           <p className="text-[15px] text-[#4E564D] leading-relaxed pt-1 max-w-2xl">
-            Mời quý vị xem các phương án thiết kế. Chức năng bình chọn sẽ mở sau.
+            Mời bạn xem các phương án thiết kế. Chức năng bình chọn sẽ mở sau.
           </p>
         )}
 
@@ -939,8 +939,8 @@ export function LogoGalleryPage({
             />
             <p className="leading-relaxed">
               {openRound.votingMethod === 'multiple_with_favorite'
-                ? 'Phương thức bình chọn đã được mở rộng. Quý vị có thể chọn nhiều phương án logo và đánh dấu một phương án ưu tiên nhất. Phiếu trước đó vẫn được giữ nguyên.'
-                : 'Phương thức bình chọn đã được mở rộng. Quý vị có thể chọn nhiều phương án logo phù hợp. Phiếu trước đó vẫn được giữ nguyên.'}
+                ? 'Phương thức bình chọn đã được mở rộng. Bạn có thể chọn nhiều phương án logo và đánh dấu một phương án ưu tiên nhất. Phiếu trước đó vẫn được giữ nguyên.'
+                : 'Phương thức bình chọn đã được mở rộng. Bạn có thể chọn nhiều phương án logo phù hợp. Phiếu trước đó vẫn được giữ nguyên.'}
             </p>
           </div>
           {!isDeadlinePassed && (
@@ -985,8 +985,8 @@ export function LogoGalleryPage({
             aria-hidden="true"
           />
           <p className="leading-relaxed">
-            Vòng bình chọn có nội dung mới. Phiếu của quý vị vẫn được giữ nguyên
-            và có thể chỉnh sửa nếu muốn.
+            Vòng bình chọn có nội dung mới. Phiếu của bạn vẫn được giữ nguyên và
+            có thể chỉnh sửa nếu muốn.
           </p>
         </div>
       )}
